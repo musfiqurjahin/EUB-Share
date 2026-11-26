@@ -44,3 +44,6 @@ firebase deploy                      # hosting + firestore rules
 - Light / Dark / System theme (button in the top bar, login page and Profile → Appearance)
 - Image previewer (click any image): zoom, next/prev, copy, download · select text → "Copy selection" · per-block copy + download
 - Editor: font, size, sub/superscript, inline code, code block, justify, indent, divider, clear formatting, image size/align; every format has a remove/toggle-off
+- Cover photo (Profile → About you): animated Ken-Burns + parallax, living gradient when empty; click to preview. Profile photo and cover can be previewed by anyone on the public page
+- New previewer: pinch / wheel zoom, pan, rotate, 1:1, thumbnails, swipe to switch or dismiss, grows out of the thumbnail
+- Motion layer: page / list entrances, glass top bar, sheen on primary buttons, theme cross-fade, login card tilt

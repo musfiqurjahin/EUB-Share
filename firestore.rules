@@ -27,12 +27,12 @@ service cloud.firestore {
       // document no longer block updates (that was the "insufficient permission").
       allow create: if isOwner(uid)
         && request.resource.data.keys().hasOnly(
-             ['username', 'displayName', 'bio', 'photoURL', 'links', 'isPublic', 'createdAt', 'updatedAt'])
+             ['username', 'displayName', 'bio', 'photoURL', 'coverURL', 'links', 'isPublic', 'createdAt', 'updatedAt'])
         && validProfile(request.resource.data);
 
       allow update: if isOwner(uid)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
-             ['username', 'displayName', 'bio', 'photoURL', 'links', 'isPublic', 'updatedAt'])
+             ['username', 'displayName', 'bio', 'photoURL', 'coverURL', 'links', 'isPublic', 'updatedAt'])
         && validProfile(request.resource.data)
         // a username may only change if the same user owns it in /usernames
         && (
@@ -52,6 +52,7 @@ service cloud.firestore {
       return (!('displayName' in d) || (d.displayName is string && d.displayName.size() <= 60))
         && (!('bio' in d) || (d.bio is string && d.bio.size() <= 500))
         && (!('photoURL' in d) || (d.photoURL is string && d.photoURL.size() <= 250000))
+        && (!('coverURL' in d) || (d.coverURL is string && d.coverURL.size() <= 320000))
         && (!('links' in d) || (d.links is list && d.links.size() <= 12))
         && (!('isPublic' in d) || d.isPublic is bool);
     }

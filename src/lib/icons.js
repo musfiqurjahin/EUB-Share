@@ -5,7 +5,7 @@ import {
   Search, ArrowLeft, ExternalLink, Camera, NotebookPen, Save, ClipboardCheck, Printer, ChevronDown, ChevronLeft, ChevronRight,
   Upload, Unlink, ImagePlus, Zap, Smartphone, Monitor, Link2, Github, Linkedin, Facebook, Twitter, Youtube, Instagram,
   Subscript, Superscript, Code, Eraser, Indent, Outdent, Maximize2, ShieldCheck, Mail, Send, MessageCircle, Twitch,
-  Dribbble, Figma, Codepen, Gitlab, Laptop, ZoomIn, ZoomOut, Palette, Type, Sparkles, Heading1, Pilcrow,
+  RotateCw, Scan, ImageUp, Dribbble, Figma, Codepen, Gitlab, Laptop, ZoomIn, ZoomOut, Palette, Type, Sparkles, Heading1, Pilcrow,
 } from 'lucide';
 
 const map = {
@@ -21,7 +21,7 @@ const map = {
   sub: Subscript, sup: Superscript, code: Code, eraser: Eraser, indent: Indent, outdent: Outdent, expand: Maximize2,
   shield: ShieldCheck, mail: Mail, telegram: Send, whatsapp: MessageCircle, twitch: Twitch, dribbble: Dribbble,
   figma: Figma, codepen: Codepen, gitlab: Gitlab, laptop: Laptop, zoomin: ZoomIn, zoomout: ZoomOut, palette: Palette,
-  type: Type, sparkles: Sparkles, h1: Heading1, pilcrow: Pilcrow,
+  imageup: ImageUp, rotate: RotateCw, actual: Scan, type: Type, sparkles: Sparkles, h1: Heading1, pilcrow: Pilcrow,
 };
 
 /** Returns an <svg> element for a named icon. */

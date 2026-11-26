@@ -17,6 +17,10 @@ export function applyTheme(t = getTheme()) {
 }
 
 export function setTheme(t) {
+  const root = document.documentElement;
+  root.classList.add('theme-anim');
+  clearTimeout(setTheme._t);
+  setTheme._t = setTimeout(() => root.classList.remove('theme-anim'), 500);
   try { localStorage.setItem(KEY, t); } catch { /* private mode */ }
   applyTheme(t);
 }

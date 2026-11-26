@@ -26,6 +26,7 @@ export async function ensureProfile(user, nameOverride) {
     displayName: (nameOverride || user.displayName || user.email?.split('@')[0] || 'New user').slice(0, 60),
     bio: '',
     photoURL: user.photoURL || '',
+    coverURL: '',
     links: [],
     isPublic: true,
     createdAt: serverTimestamp(),
@@ -72,11 +73,12 @@ export async function claimUsername(uid, next, prev) {
   return next;
 }
 
-export async function saveProfile(uid, { displayName, bio, photoURL, links, isPublic }) {
+export async function saveProfile(uid, { displayName, bio, photoURL, coverURL, links, isPublic }) {
   const data = {
     displayName: displayName.slice(0, 60),
     bio: bio.slice(0, 500),
     photoURL: photoURL || '',
+    coverURL: coverURL || '',
     links,
     updatedAt: serverTimestamp(),
   };

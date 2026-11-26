@@ -24,3 +24,6 @@ initRouter();
     }
   });
 })();
+
+// header gets a soft shadow once the page is scrolled
+addEventListener('scroll', () => document.querySelector('.topbar')?.classList.toggle('scrolled', scrollY > 6), { passive: true });

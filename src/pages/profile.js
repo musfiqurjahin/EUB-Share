@@ -4,7 +4,9 @@ import { shell, avatar } from '../components/navbar.js';
 import { state } from '../lib/state.js';
 import { refreshProfile } from '../lib/auth.js';
 import { saveProfile, claimUsername, isUsernameAvailable, normalizeUsername, USERNAME_RE, RESERVED } from '../lib/db.js';
-import { makeAvatar } from '../lib/image.js';
+import { makeAvatar, makeCover } from '../lib/image.js';
+import { cover } from '../components/cover.js';
+import { openLightbox } from '../lib/lightbox.js';
 import { navigate, setLeaveGuard } from '../router.js';
 import { copyText } from '../lib/clipboard.js';
 import { brandOf } from '../lib/social.js';
@@ -49,6 +51,7 @@ export default function profilePage(app) {
   const main = shell(app, { narrow: true });
 
   let photoURL = profile.photoURL || '';
+  let coverURL = profile.coverURL || '';
   let isPublic = profile.isPublic !== false;
   let usernameOK = !!profile.username;
 
@@ -64,7 +67,14 @@ export default function profilePage(app) {
 
   /* ---- avatar */
   const avatarSlot = h('div.avatar-ring');
-  const drawAvatar = () => avatarSlot.replaceChildren(avatar({ displayName: nameInput.value || profile.displayName, photoURL }, 84));
+  const drawAvatar = () => {
+    const a = avatar({ displayName: nameInput.value || profile.displayName, photoURL }, 84);
+    if (photoURL) {
+      a.classList.add('zoomable');
+      a.onclick = () => openLightbox([{ src: photoURL, name: 'profile-photo', caption: 'Profile photo' }], 0, { origin: a.querySelector('img') });
+    }
+    avatarSlot.replaceChildren(a);
+  };
   const fileInput = h('input', {
     type: 'file', accept: 'image/*', hidden: true,
     onchange: async (e) => {
@@ -74,6 +84,24 @@ export default function profilePage(app) {
       e.target.value = '';
     },
   });
+
+  /* ---- cover */
+  const coverView = cover(coverURL, { name: profile.username || 'profile', parallax: false });
+  const coverFile = h('input', {
+    type: 'file', accept: 'image/*', hidden: true,
+    onchange: async (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      try { coverURL = await makeCover(f); coverView.set(coverURL); drawCoverBtns(); toast('Cover ready — press Save changes', 'info'); } catch (err) { toast(err.message, 'error'); }
+      e.target.value = '';
+    },
+  });
+  const coverBtns = h('div.btns');
+  const drawCoverBtns = () => coverBtns.replaceChildren(
+    h('button.btn.btn-outline.btn-sm', { type: 'button', onclick: () => coverFile.click() }, icon('imageup', 15), coverURL ? 'Change cover' : 'Add cover'),
+    coverURL ? h('button.btn.btn-outline.btn-sm', { type: 'button', onclick: () => openLightbox([{ src: coverURL, name: 'cover', caption: 'Cover photo' }]) }, icon('expand', 15), 'Preview') : null,
+    coverURL ? h('button.btn.btn-ghost.btn-sm', { type: 'button', onclick: () => ((coverURL = ''), coverView.set(''), drawCoverBtns()) }, 'Remove') : null,
+    coverFile);
 
   /* ---- fields */
   const nameInput = h('input.input', { value: profile.displayName || '', maxlength: 60, placeholder: 'Your name', oninput: () => drawAvatar() });
@@ -182,7 +210,7 @@ export default function profilePage(app) {
         if (profile.username && !confirm(`Change your link to /@${uname}?\n\nYour old link /@${profile.username} will stop working.`)) { saveBtn.disabled = false; return; }
         await claimUsername(user.uid, uname, profile.username);
       }
-      await saveProfile(user.uid, { displayName, bio: bioInput.value.trim(), photoURL, links: cleanLinks, isPublic });
+      await saveProfile(user.uid, { displayName, bio: bioInput.value.trim(), photoURL, coverURL, links: cleanLinks, isPublic });
       await refreshProfile();
       toast('Profile saved', 'success');
       setLeaveGuard(null);
@@ -196,7 +224,7 @@ export default function profilePage(app) {
     }
   }
 
-  drawAvatar(); drawSites(); drawPreview(); drawVis(); drawTheme();
+  drawAvatar(); drawCoverBtns(); drawSites(); drawPreview(); drawVis(); drawTheme();
   if (!profile.username) check();
 
   main.append(
@@ -214,6 +242,9 @@ export default function profilePage(app) {
       visBox, visNote),
 
     h('section.card.form-card', h('h2', null, 'About you'),
+      h('div.field', h('span.field-label', null, 'Cover photo'),
+        h('div.cover-edit', coverView.el), coverBtns,
+        h('span.hint', null, 'Wide photos work best (3:1). It is cropped to the centre and shown at the top of your public page.')),
       h('div.field', h('span.field-label', null, 'Profile photo'),
         h('div.avatar-row', avatarSlot, h('div.btns',
           h('button.btn.btn-outline.btn-sm', { type: 'button', onclick: () => fileInput.click() }, icon('camera', 15), 'Change photo'),
@@ -234,4 +265,5 @@ export default function profilePage(app) {
 
     h('div.save-bar', saveBtn)
   );
+  return () => coverView.stop();
 }

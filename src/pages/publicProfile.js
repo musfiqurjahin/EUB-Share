@@ -5,6 +5,8 @@ import { state } from '../lib/state.js';
 import { getProfileByUsername, listenPublicNotes, normalizeUsername } from '../lib/db.js';
 import { copyText } from '../lib/clipboard.js';
 import { brandOf } from '../lib/social.js';
+import { cover } from '../components/cover.js';
+import { openLightbox } from '../lib/lightbox.js';
 import notFound from './notFound.js';
 
 export default async function publicProfile(app, [rawName]) {
@@ -25,9 +27,19 @@ export default async function publicProfile(app, [rawName]) {
   const mine = state.user?.uid === profile.uid;
   const list = h('div.list');
 
+  const av = avatar(profile, 112);
+  const avImg = av.querySelector('img');
+  let avWrap = av;
+  if (profile.photoURL && avImg) {
+    avWrap = h('button.avatar-zoom', { type: 'button', title: 'View profile photo', 'aria-label': 'View profile photo', onclick: () => openLightbox([{ src: profile.photoURL, name: `${profile.username}-photo`, caption: profile.displayName }], 0, { origin: avImg }) }, av);
+  }
+  const cov = cover(profile.coverURL || '', { name: profile.username });
+
   main.replaceChildren(
-    h('section.card.profile-head',
-      avatar(profile, 96),
+    h('section.card.profile-card',
+      cov.el,
+      h('div.profile-head',
+      h('div.profile-avatar', avWrap),
       h('div.profile-info',
         h('h1', null, profile.displayName),
         h('div.profile-handle', '@' + profile.username, profile.isPublic === false ? h('span.badge.priv', icon('lock', 12), 'Private — only you can see this') : null),
@@ -42,7 +54,7 @@ export default async function publicProfile(app, [rawName]) {
       h('div.profile-actions',
         h('button.btn.btn-outline.btn-sm', { onclick: () => copyText(shareUrl(profile.username), 'Link copied') }, icon('copy', 15), 'Copy link'),
         mine ? h('a.btn.btn-outline.btn-sm', { href: '/profile' }, icon('edit', 15), 'Edit profile') : null,
-        mine ? h('a.btn.btn-primary.btn-sm', { href: '/new' }, icon('plus', 15), 'New note') : null)),
+        mine ? h('a.btn.btn-primary.btn-sm', { href: '/new' }, icon('plus', 15), 'New note') : null))),
     h('h2.section-title', 'Notes'),
     list
   );
@@ -59,5 +71,5 @@ export default async function publicProfile(app, [rawName]) {
     },
     (err) => list.replaceChildren(h('p.muted', null, 'Could not load notes: ' + err.message))
   );
-  return unsub;
+  return () => { unsub(); cov.stop(); };
 }

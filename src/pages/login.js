@@ -104,4 +104,17 @@ export default function login(app) {
       form)
   );
   setMode('login');
+
+  // subtle 3D tilt that follows the pointer (desktop only)
+  if (matchMedia('(hover: hover)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const move = (e) => {
+      const r = form.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5;
+      if (Math.abs(x) > 1.2 || Math.abs(y) > 1.2) return reset();
+      form.style.transform = `perspective(900px) rotateX(${(-y * 4).toFixed(2)}deg) rotateY(${(x * 5).toFixed(2)}deg)`;
+    };
+    const reset = () => (form.style.transform = '');
+    document.addEventListener('pointermove', move);
+    return () => document.removeEventListener('pointermove', move);
+  }
 }

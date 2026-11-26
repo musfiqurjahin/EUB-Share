@@ -9,6 +9,7 @@ const loadImage = (src) =>
     img.decoding = 'async';
     img.onload = () => resolve(img);
     img.onerror = () => reject(new Error('Could not read that image.'));
+    if (/^https?:/i.test(src)) img.crossOrigin = 'anonymous';
     img.src = src;
   });
 
@@ -68,6 +69,24 @@ export async function compressImage(file, { targetBytes = 220 * 1024, maxDim = 1
 export async function makeAvatar(file) {
   const img = await loadImage(await fileToDataUrl(file));
   return drawToCanvas(img, 256, { square: 256 }).toDataURL('image/jpeg', 0.85);
+}
+
+/** Wide cover photo: centre-cropped to 3:1, 1200×400 JPEG (≈60–150 KB). */
+export async function makeCover(file) {
+  const img = await loadImage(await fileToDataUrl(file));
+  const W = 1200, H = 400;
+  const ratio = W / H;
+  let sw = img.naturalWidth, sh = img.naturalHeight;
+  if (sw / sh > ratio) sw = sh * ratio; else sh = sw / ratio;
+  const canvas = document.createElement('canvas');
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, W, H);
+  ctx.drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh, 0, 0, W, H);
+  let q = 0.82, out = canvas.toDataURL('image/jpeg', q);
+  while (dataUrlBytes(out) > 200 * 1024 && q > 0.5) { q -= 0.08; out = canvas.toDataURL('image/jpeg', q); }
+  return out;
 }
 
 /** Any image src (data-URL or URL) → PNG Blob (what the OS clipboard understands). */
