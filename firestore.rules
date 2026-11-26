@@ -1,0 +1,125 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    // ---------------------------------------------------------------- users
+    // Public profile. Email is NEVER stored here.
+    // isPublic == false  -> only the owner can read the profile (others get "not found").
+    function profilePublic(data) {
+      return data.get('isPublic', true) != false;
+    }
+    function ownerIsPublic(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data.get('isPublic', true) != false;
+    }
+
+    match /users/{uid} {
+      allow read: if isOwner(uid) || profilePublic(resource.data);
+
+      // Only the fields below may change. Legacy/extra fields already on the
+      // document no longer block updates (that was the "insufficient permission").
+      allow create: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(
+             ['username', 'displayName', 'bio', 'photoURL', 'links', 'isPublic', 'createdAt', 'updatedAt'])
+        && validProfile(request.resource.data);
+
+      allow update: if isOwner(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
+             ['username', 'displayName', 'bio', 'photoURL', 'links', 'isPublic', 'updatedAt'])
+        && validProfile(request.resource.data)
+        // a username may only change if the same user owns it in /usernames
+        && (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['username'])
+          || request.resource.data.username == null
+          || (
+            request.resource.data.username is string
+            && existsAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username))
+            && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == request.auth.uid
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    function validProfile(d) {
+      return (!('displayName' in d) || (d.displayName is string && d.displayName.size() <= 60))
+        && (!('bio' in d) || (d.bio is string && d.bio.size() <= 500))
+        && (!('photoURL' in d) || (d.photoURL is string && d.photoURL.size() <= 250000))
+        && (!('links' in d) || (d.links is list && d.links.size() <= 12))
+        && (!('isPublic' in d) || d.isPublic is bool);
+    }
+
+    // ------------------------------------------------------------ usernames
+    // /usernames/jahin -> { uid }   (makes https://eub-cse.web.app/@jahin work)
+    match /usernames/{name} {
+      allow read: if true;
+
+      allow create: if signedIn()
+        && name.matches('^[a-z0-9_]{3,20}$')
+        && !(name in ['admin', 'api', 'new', 'edit', 'login', 'profile', 'dashboard', 'vite', 'fs', 'id', 'null', 'undefined'])
+        && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid;
+
+      allow update: if false;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    // ---------------------------------------------------------------- notes
+    // notes/{id}            -> light metadata (title, excerpt, thumb ...). Used for lists.
+    // notes/{id}/parts/body -> { html } the full note incl. base64 images (up to ~1 MB).
+    // Splitting them keeps dashboards and profile pages fast.
+    //
+    // visibility: 'public'   -> listed on the profile page + readable with the link
+    //             'unlisted' -> readable with the link only
+    //             'private'  -> only the owner
+    match /notes/{noteId} {
+      function validMeta() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(
+                 ['uid', 'title', 'excerpt', 'thumb', 'visibility', 'imageCount', 'size', 'createdAt', 'updatedAt'])
+          && d.uid is string
+          && d.title is string && d.title.size() <= 200
+          && d.excerpt is string && d.excerpt.size() <= 400
+          && (!('thumb' in d) || (d.thumb is string && d.thumb.size() <= 30000))
+          && d.visibility in ['public', 'unlisted', 'private'];
+      }
+
+      allow get: if (resource.data.visibility in ['public', 'unlisted'] && ownerIsPublic(resource.data.uid)) || isOwner(resource.data.uid);
+      // queries must filter by visibility == 'public' or by uid == <my uid>
+      allow list: if (resource.data.visibility == 'public' && ownerIsPublic(resource.data.uid)) || isOwner(resource.data.uid);
+
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid && validMeta();
+      allow update: if isOwner(resource.data.uid)
+        && request.resource.data.uid == resource.data.uid
+        && validMeta();
+      allow delete: if isOwner(resource.data.uid);
+
+      match /parts/{part} {
+        function parent() {
+          return get(/databases/$(database)/documents/notes/$(noteId)).data;
+        }
+        function parentAfter() {
+          return getAfter(/databases/$(database)/documents/notes/$(noteId)).data;
+        }
+
+        allow get: if part == 'body'
+          && ((parent().visibility in ['public', 'unlisted'] && ownerIsPublic(parent().uid)) || isOwner(parent().uid));
+
+        allow create, update: if part == 'body'
+          && isOwner(parentAfter().uid)
+          && request.resource.data.keys().hasOnly(['html', 'updatedAt'])
+          && request.resource.data.html is string
+          && request.resource.data.html.size() <= 1000000;
+
+        allow delete: if part == 'body' && isOwner(parent().uid);
+      }
+    }
+  }
+}

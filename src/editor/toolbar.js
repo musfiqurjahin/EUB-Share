@@ -1,0 +1,141 @@
+import { h, promptDialog, onOutside } from '../lib/ui.js';
+import { icon } from '../lib/icons.js';
+
+const COLORS = ['#1c1b19', '#6b665c', '#b42318', '#c2410c', '#a16207', '#15803d', '#0f766e', '#1d4ed8', '#6d28d9', '#be185d'];
+const MARKS = ['#fde68a', '#fecaca', '#fed7aa', '#bbf7d0', '#bae6fd', '#e9d5ff', '#fbcfe8', '#e5e7eb'];
+const SIZES = ['12', '14', '16', '18', '20', '24', '30', '36', '48'];
+const FONTS = [
+  ['Default', ''],
+  ['Sans', 'DM Sans, Noto Sans Bengali, sans-serif'],
+  ['Serif', 'Georgia, Noto Sans Bengali, serif'],
+  ['Mono', 'ui-monospace, Menlo, Consolas, monospace'],
+  ['Handwriting', 'Segoe Print, Bradley Hand, cursive'],
+];
+const IMG_SIZES = [['25%', 'S'], ['50%', 'M'], ['75%', 'L'], ['100%', 'Full']];
+
+/**
+ * Rich-text toolbar. Every format can be switched off again:
+ *  - toggle buttons (bold, list, quote …) → click again to remove
+ *  - colour / highlight / size / font / style → "Reset" or the first option removes it
+ *  - ⌫ "Clear formatting" removes all inline formatting from the selection
+ * Returns { el, refresh }.
+ */
+export function createToolbar(editor, { pickImages }) {
+  const items = [];
+  const chain = () => editor.chain().focus();
+  const btn = (ic, title, run, isActive, isDisabled) => {
+    const el = h('button.tb-btn', { type: 'button', title, 'aria-label': title, onmousedown: (e) => e.preventDefault(), onclick: run }, icon(ic, 17));
+    items.push({ el, isActive, isDisabled });
+    return el;
+  };
+
+  const styleSel = h('select.tb-select', { 'aria-label': 'Text style', title: 'Text style', onchange: (e) => (e.target.value === 'p' ? chain().setParagraph().run() : chain().setHeading({ level: +e.target.value }).run()) },
+    h('option', { value: 'p' }, 'Normal'), h('option', { value: '1' }, 'Title'), h('option', { value: '2' }, 'Heading'), h('option', { value: '3' }, 'Subheading'));
+  const sizeSel = h('select.tb-select', { 'aria-label': 'Font size', title: 'Font size', onchange: (e) => (e.target.value ? chain().setFontSize(e.target.value + 'px').run() : chain().unsetFontSize().run()) },
+    h('option', { value: '' }, 'Size'), ...SIZES.map((s) => h('option', { value: s }, s)));
+  const fontSel = h('select.tb-select', { 'aria-label': 'Font', title: 'Font', onchange: (e) => (e.target.value ? chain().setFontFamily(e.target.value).run() : chain().unsetFontFamily().run()) },
+    ...FONTS.map(([label, v]) => h('option', { value: v }, label)));
+
+  const palette = (ic, title, colors, apply, reset, current) => {
+    const wrap = h('div.pop-wrap');
+    const swatch = h('span.swatch');
+    const b = h('button.tb-btn', { type: 'button', title, 'aria-label': title, onmousedown: (e) => e.preventDefault() }, icon(ic, 17), swatch);
+    let pop = null;
+    const close = () => (pop?.remove(), (pop = null));
+    b.addEventListener('click', () => {
+      if (pop) return close();
+      pop = h('div.color-pop',
+        h('div.color-grid', colors.map((c) => h('button.color-dot', { type: 'button', style: `background:${c}`, 'aria-label': c, onmousedown: (e) => e.preventDefault(), onclick: () => (apply(c), close()) }))),
+        h('button.btn.btn-outline.btn-sm.btn-block', { type: 'button', onmousedown: (e) => e.preventDefault(), onclick: () => (reset(), close()) }, icon('eraser', 14), 'Remove ' + title.toLowerCase()));
+      wrap.append(pop);
+      onOutside(wrap, close);
+    });
+    wrap.append(b);
+    items.push({ update: () => (swatch.style.background = current() || 'transparent') });
+    return wrap;
+  };
+
+  const setLink = async () => {
+    const prev = editor.getAttributes('link').href || '';
+    const url = await promptDialog({ title: 'Link', label: 'URL', value: prev, placeholder: 'https://example.com', extra: prev ? 'Remove link' : null });
+    if (url === null) return editor.commands.focus();
+    if (url === '') return chain().extendMarkRange('link').unsetLink().run();
+    chain().extendMarkRange('link').setLink({ href: /^(https?:|mailto:)/i.test(url) ? url : 'https://' + url }).run();
+  };
+
+  const align = (a, ic, title) =>
+    btn(ic, title, () => (editor.isActive({ textAlign: a }) && a !== 'left' ? chain().unsetTextAlign().run() : chain().setTextAlign(a).run()), () => (a === 'left' ? !['center', 'right', 'justify'].some((x) => editor.isActive({ textAlign: x })) : editor.isActive({ textAlign: a })));
+
+  const group = (...c) => h('div.tb-group', ...c);
+  const row = h('div.tb-inner',
+    group(btn('undo', 'Undo (Ctrl+Z)', () => chain().undo().run(), null, () => !editor.can().undo()), btn('redo', 'Redo (Ctrl+Y)', () => chain().redo().run(), null, () => !editor.can().redo())),
+    group(styleSel, fontSel, sizeSel),
+    group(
+      btn('bold', 'Bold — click again to remove', () => chain().toggleBold().run(), () => editor.isActive('bold')),
+      btn('italic', 'Italic — click again to remove', () => chain().toggleItalic().run(), () => editor.isActive('italic')),
+      btn('underline', 'Underline — click again to remove', () => chain().toggleUnderline().run(), () => editor.isActive('underline')),
+      btn('strike', 'Strikethrough — click again to remove', () => chain().toggleStrike().run(), () => editor.isActive('strike')),
+      btn('sub', 'Subscript', () => chain().toggleSubscript().run(), () => editor.isActive('subscript')),
+      btn('sup', 'Superscript', () => chain().toggleSuperscript().run(), () => editor.isActive('superscript')),
+      btn('code', 'Inline code', () => chain().toggleCode().run(), () => editor.isActive('code'))),
+    group(
+      palette('color', 'Text color', COLORS, (c) => chain().setColor(c).run(), () => chain().unsetColor().run(), () => editor.getAttributes('textStyle').color || '#1c1b19'),
+      palette('highlight', 'Highlight', MARKS, (c) => chain().setHighlight({ color: c }).run(), () => chain().unsetHighlight().run(), () => editor.getAttributes('highlight').color || '#fde68a'),
+      btn('link', 'Link', setLink, () => editor.isActive('link')),
+      btn('unlink', 'Remove link', () => chain().extendMarkRange('link').unsetLink().run(), null, () => !editor.isActive('link'))),
+    group(
+      align('left', 'left', 'Align left'),
+      align('center', 'center', 'Center — click again to remove'),
+      align('right', 'right', 'Align right — click again to remove'),
+      align('justify', 'justify', 'Justify — click again to remove')),
+    group(
+      btn('list', 'Bullet list', () => chain().toggleBulletList().run(), () => editor.isActive('bulletList')),
+      btn('olist', 'Numbered list', () => chain().toggleOrderedList().run(), () => editor.isActive('orderedList')),
+      btn('tasks', 'Checklist', () => chain().toggleTaskList().run(), () => editor.isActive('taskList')),
+      btn('outdent', 'Decrease indent', () => (editor.can().liftListItem('listItem') ? chain().liftListItem('listItem').run() : chain().liftListItem('taskItem').run()), null, () => !(editor.can().liftListItem('listItem') || editor.can().liftListItem('taskItem'))),
+      btn('indent', 'Increase indent', () => (editor.can().sinkListItem('listItem') ? chain().sinkListItem('listItem').run() : chain().sinkListItem('taskItem').run()), null, () => !(editor.can().sinkListItem('listItem') || editor.can().sinkListItem('taskItem')))),
+    group(
+      btn('quote', 'Quote — click again to remove', () => chain().toggleBlockquote().run(), () => editor.isActive('blockquote')),
+      btn('pilcrow', 'Code block', () => chain().toggleCodeBlock().run(), () => editor.isActive('codeBlock')),
+      btn('minus', 'Divider line', () => chain().setHorizontalRule().run())),
+    group(
+      btn('imageplus', 'Add image', pickImages),
+      btn('clear', 'Clear all formatting', () => chain().unsetAllMarks().clearNodes().unsetTextAlign().run())));
+
+  /* image options row — shows only while an image is selected */
+  const setImg = (attrs) => chain().updateAttributes('image', attrs).run();
+  const imgBtn = (label, title, run, isActive) => {
+    const el = h('button.tb-chip', { type: 'button', title, onmousedown: (e) => e.preventDefault(), onclick: run }, label);
+    items.push({ el, isActive });
+    return el;
+  };
+  const imgRow = h('div.tb-inner.tb-img', { hidden: true },
+    h('span.tb-label', icon('image', 15), 'Image'),
+    group(...IMG_SIZES.map(([w, label]) => imgBtn(label, `Width ${w}`, () => setImg({ width: w }), () => editor.getAttributes('image').width === w))),
+    group(
+      btn('left', 'Align image left', () => setImg({ align: 'left' }), () => (editor.getAttributes('image').align || 'left') === 'left'),
+      btn('center', 'Center image', () => setImg({ align: 'center' }), () => editor.getAttributes('image').align === 'center'),
+      btn('right', 'Align image right', () => setImg({ align: 'right' }), () => editor.getAttributes('image').align === 'right')),
+    group(btn('trash', 'Delete image', () => chain().deleteSelection().run())));
+
+  const el = h('div.tb-stack', row, imgRow);
+
+  const refresh = () => {
+    styleSel.value = [1, 2, 3].map(String).find((l) => editor.isActive('heading', { level: +l })) || 'p';
+    const size = (editor.getAttributes('textStyle').fontSize || '').replace('px', '');
+    sizeSel.value = SIZES.includes(size) ? size : '';
+    const ff = editor.getAttributes('textStyle').fontFamily || '';
+    fontSel.value = FONTS.some(([, v]) => v === ff) ? ff : '';
+    imgRow.hidden = !editor.isActive('image');
+    for (const i of items) {
+      if (i.update) i.update();
+      else {
+        i.el.classList.toggle('active', !!i.isActive?.());
+        if (i.el.tagName === 'BUTTON' && i.isDisabled) i.el.disabled = !!i.isDisabled();
+      }
+    }
+  };
+  editor.on('transaction', refresh);
+  refresh();
+  return { el, refresh };
+}
