@@ -1,8 +1,18 @@
+/**
+ * HOW TO EXTEND — Call notFound(app, [], { title, message }) from any page to show the animated 404 (private content uses it too).
+ */
 import { h, setTitle } from '../lib/ui.js';
 import { icon } from '../lib/icons.js';
 import { shell } from '../components/navbar.js';
 import { state } from '../lib/state.js';
 
+/**
+ * ============================================================================
+ *  notFound.js — animated "404" page (also shown for PRIVATE profiles/notes)
+ * ============================================================================
+ *  Usage:  notFound(app, [], { title, message })
+ *  Artwork is inline SVG; its animation classes are the ".nf-*" rules in style.css.
+ */
 /** Animated illustration: floating note with a magnifier, drifting stars, soft shadow. Pure inline SVG + CSS. */
 const art = () =>
   h('div.nf-art', {
@@ -41,7 +51,7 @@ const art = () =>
 </svg>`,
   });
 
-export default function notFound(app, _p, { title = 'Page not found', message = 'The page you are looking for does not exist, or it is private.' } = {}) {
+export default function notFound(app, _p, { title = 'Page not found', message = 'This page does not exist, or it is private.' } = {}) {
   setTitle(title);
   const main = shell(app, { narrow: true });
   main.append(

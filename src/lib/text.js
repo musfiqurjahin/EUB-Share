@@ -1,3 +1,12 @@
+/**
+ * ============================================================================
+ *  text.js — turns note HTML into clean plain text
+ *  (used by "Copy", the .txt export and per-block copy).
+ * ============================================================================
+ */
+/**
+ * HOW TO EXTEND — Used by copy/download-as-text. Add a case in blocks() when you introduce a new block type.
+ */
 /** HTML → clean plain text (used for "Copy text" and .txt export). */
 
 const inlineText = (node) => {
@@ -39,6 +48,13 @@ function listLines(list, depth) {
   return lines;
 }
 
+/** A table becomes tab-separated lines (pastes straight into Excel / Sheets / Word). */
+export function tableToText(table) {
+  return [...table.querySelectorAll('tr')]
+    .map((tr) => [...tr.children].filter((c) => /^T[DH]$/.test(c.tagName)).map((c) => inlineText(c).replace(/\s+/g, ' ').trim()).join('\t'))
+    .join('\n');
+}
+
 function blocks(parent) {
   const out = [];
   for (const el of parent.childNodes) {
@@ -51,6 +67,7 @@ function blocks(parent) {
     if (t === 'UL' || t === 'OL') out.push(listLines(el, 0).join('\n'));
     else if (t === 'BLOCKQUOTE') out.push(blocks(el).join('\n\n').split('\n').map((l) => '> ' + l).join('\n'));
     else if (t === 'HR') out.push('—————');
+    else if (t === 'TABLE') out.push(tableToText(el));
     else if (t === 'IMG') continue;
     else if (t === 'DIV') out.push(...blocks(el));
     else {

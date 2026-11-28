@@ -1,3 +1,6 @@
+/**
+ * HOW TO EXTEND — TO ADD A TOOL BUTTON: create it with tool(icon, label, fn) and put it in `bar`. Gestures are in the pointer section.
+ */
 import { h, toast } from './ui.js';
 import { icon } from './icons.js';
 import { copyImage, downloadImage } from './clipboard.js';
@@ -10,11 +13,12 @@ const fmtBytes = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1
  *   items:  [{ src, name, caption? }]
  *   start:  index to open
  *   origin: optional <img>/element — the image grows out of it and shrinks back into it
+ *   onClose: optional callback after it has closed (e.g. to free a blob: URL)
  *
  * Mouse : wheel zoom at cursor · drag to pan · double-click zoom · ← → · Esc · + − 0 · 1 (actual size) · R rotate
  * Touch : pinch zoom · drag to pan · double-tap zoom · swipe ←/→ to switch · swipe ↓/↑ to dismiss
  */
-export function openLightbox(items, start = 0, { origin = null } = {}) {
+export function openLightbox(items, start = 0, { origin = null, onClose = null } = {}) {
   if (!items?.length) return;
   const multi = items.length > 1;
   let i = Math.min(Math.max(start, 0), items.length - 1);
@@ -126,7 +130,7 @@ export function openLightbox(items, start = 0, { origin = null } = {}) {
   function updateInfo() {
     const it = items[i];
     title.textContent = it.caption || it.name || `Image ${i + 1}`;
-    const bytes = it.src.startsWith('data:') ? fmtBytes(dataUrlBytes(it.src)) : '';
+    const bytes = /^data:image\/(jpeg|png|webp|gif);base64/.test(it.src) ? fmtBytes(dataUrlBytes(it.src)) : '';
     meta.textContent = [nat.w > 1 ? `${nat.w} × ${nat.h}` : '', bytes].filter(Boolean).join(' · ');
     counter.textContent = multi ? `${i + 1} / ${items.length}` : '';
     thumbs?.querySelectorAll('.lb-thumb').forEach((t, k) => {
@@ -180,7 +184,7 @@ export function openLightbox(items, start = 0, { origin = null } = {}) {
     window.removeEventListener('resize', layout);
     overlay.classList.remove('open');
     document.body.style.overflow = '';
-    const done = () => { overlay.remove(); try { prevFocus?.focus?.({ preventScroll: true }); } catch { /* gone */ } };
+    const done = () => { overlay.remove(); onClose?.(); try { prevFocus?.focus?.({ preventScroll: true }); } catch { /* gone */ } };
     if (origin?.isConnected && st.s === 1 && st.r === 0 && i === start) {
       const from = frame.getBoundingClientRect();
       const to = origin.getBoundingClientRect();

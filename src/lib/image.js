@@ -1,4 +1,18 @@
 /**
+ * ============================================================================
+ *  image.js — everything about pictures.
+ *    compressImage(file)   shrink a photo for a note (limits: IMAGES in config.js)
+ *    makeAvatar(file)      square 256 px profile photo
+ *    makeCover(file)       3:1 wide cover (1200×400) — centre-cropped
+ *    toPngBlob(src)        convert any image src to PNG (used for copy / save)
+ *  Everything is processed in the browser (canvas); nothing is uploaded elsewhere.
+ * ============================================================================
+ */
+/**
+ * HOW TO EXTEND — All functions return data-URL strings so they can be stored directly in Firestore documents.
+ */
+import { IMAGES } from '../config.js';
+/**
  * Image helpers. Everything is stored as base64 data-URLs inside Firestore,
  * so images are compressed in the browser first to keep notes small.
  */
@@ -48,7 +62,7 @@ function drawToCanvas(img, maxDim, { square = 0, background = '#ffffff' } = {}) 
  * Compress an image File to a data-URL that is (usually) under `targetBytes`.
  * Small PNG/GIF/WebP files are kept as they are (keeps transparency + animation).
  */
-export async function compressImage(file, { targetBytes = 220 * 1024, maxDim = 1280 } = {}) {
+export async function compressImage(file, { targetBytes = IMAGES.noteTargetBytes, maxDim = IMAGES.noteMaxDim } = {}) {
   if (!file.type.startsWith('image/')) throw new Error(`"${file.name}" is not an image.`);
   const original = await fileToDataUrl(file);
   if (/^image\/(png|gif|webp)$/.test(file.type) && file.size <= 120 * 1024) return original;

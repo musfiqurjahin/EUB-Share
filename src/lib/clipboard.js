@@ -1,3 +1,14 @@
+/**
+ * ============================================================================
+ *  clipboard.js — copy & download helpers.
+ *    copyText / copyRich (keeps formatting for Word/Docs) / copyImage
+ *    downloadImage / downloadBlob  (save any Blob as a file)
+ *  Falls back gracefully on browsers that block the modern clipboard API.
+ * ============================================================================
+ */
+/**
+ * HOW TO EXTEND — copyRich() writes BOTH text/html and text/plain so pasting into Word keeps formatting while code editors get plain text.
+ */
 import { toPngBlob } from './image.js';
 import { toast } from './ui.js';
 

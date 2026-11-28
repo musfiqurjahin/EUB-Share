@@ -1,3 +1,14 @@
+// =============================================================================
+//  EUB Notes — Firestore security rules   (deploy:  firebase deploy --only firestore:rules)
+// =============================================================================
+//  users/{uid}            profile. If isPublic == false only the owner can read it.
+//  usernames/{name}       unique-username registry.
+//  notes/{id}             note metadata; notes/{id}/parts/body, body_1 … = the text in pieces
+//                         (no size limit: each piece is small, a note may have many).
+//  files/{id}             file metadata; files/{id}/chunks/0,1,2 … = the bytes.
+//                         Others see a file only if: public + finished + owner's account public.
+//  A private account hides its profile, notes AND files from everyone but the owner.
+// =============================================================================
 rules_version = '2';
 
 service cloud.firestore {
@@ -102,6 +113,9 @@ service cloud.firestore {
         && validMeta();
       allow delete: if isOwner(resource.data.uid);
 
+      // ---- note body, split in pieces: body, body_1, body_2 … -----------------
+      // Each piece is limited (Firestore documents max out at 1 MiB) but a note
+      // may have MANY pieces, so the note itself has no practical size limit.
       match /parts/{part} {
         function parent() {
           return get(/databases/$(database)/documents/notes/$(noteId)).data;
@@ -109,17 +123,66 @@ service cloud.firestore {
         function parentAfter() {
           return getAfter(/databases/$(database)/documents/notes/$(noteId)).data;
         }
+        function validPart() {
+          return part.matches('body(_[0-9]+)?');
+        }
 
-        allow get: if part == 'body'
+        allow get: if validPart()
           && ((parent().visibility in ['public', 'unlisted'] && ownerIsPublic(parent().uid)) || isOwner(parent().uid));
 
-        allow create, update: if part == 'body'
+        allow create, update: if validPart()
           && isOwner(parentAfter().uid)
-          && request.resource.data.keys().hasOnly(['html', 'updatedAt'])
+          && request.resource.data.keys().hasOnly(['html', 'n', 'updatedAt'])
           && request.resource.data.html is string
-          && request.resource.data.html.size() <= 1000000;
+          && request.resource.data.html.size() <= 260000
+          && (!('n' in request.resource.data) || (request.resource.data.n is int && request.resource.data.n >= 1 && request.resource.data.n <= 480));
 
-        allow delete: if part == 'body' && isOwner(parent().uid);
+        allow delete: if validPart() && isOwner(parent().uid);
+      }
+    }
+
+    // ------------------------------------------------------------------ files
+    // Dedicated file section. One document per file + a sub-collection of
+    // binary pieces ("chunks"). A file is only visible to others when
+    //   visibility == 'public'  AND  ready == true  AND the owner's account is public.
+    function fileReadable(f) {
+      return (f.visibility == 'public' && f.ready == true && ownerIsPublic(f.uid)) || isOwner(f.uid);
+    }
+
+    match /files/{fileId} {
+      function validFile(d) {
+        return d.keys().hasOnly(['uid', 'name', 'size', 'type', 'visibility', 'chunks', 'ready', 'createdAt', 'updatedAt'])
+          && d.uid is string
+          && d.name is string && d.name.size() > 0 && d.name.size() <= 255
+          && d.size is int && d.size >= 0                 // NO upper limit on purpose
+          && d.type is string && d.type.size() <= 150
+          && d.chunks is int && d.chunks >= 0
+          && d.ready is bool
+          && d.visibility in ['public', 'private'];
+      }
+
+      // queries must filter by uid (owner) or by uid + visibility == 'public' + ready == true
+      allow get, list: if fileReadable(resource.data);
+
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid
+        && validFile(request.resource.data);
+
+      allow update: if isOwner(resource.data.uid)
+        && request.resource.data.uid == resource.data.uid
+        && validFile(request.resource.data);
+
+      allow delete: if isOwner(resource.data.uid);
+
+      match /chunks/{n} {
+        function file() {
+          return get(/databases/$(database)/documents/files/$(fileId)).data;
+        }
+        allow get: if fileReadable(file());
+        allow create, update: if isOwner(file().uid)
+          && request.resource.data.keys().hasOnly(['data'])
+          && request.resource.data.data is bytes
+          && request.resource.data.data.size() <= 960000;
+        allow delete: if isOwner(file().uid);
       }
     }
   }

@@ -1,8 +1,21 @@
+/**
+ * ============================================================================
+ *  toolbar.js — the formatting toolbar above the editor.
+ *  Each button = btn(icon, tooltip, action, isActive). Add one by copying a line in `row`.
+ *  Every format can be switched off: toggle buttons by clicking again, colour /
+ *  highlight / size / font via their "remove" option, and the eraser clears everything.
+ * ============================================================================
+ */
+/**
+ * HOW TO EXTEND — Rows: main toolbar → `row`; image options → `imgRow` (shown when an image is selected); table options → `tblRow`
+ * (shown inside a table). refresh() keeps active/disabled states in sync after every editor transaction.
+ */
 import { h, promptDialog, onOutside } from '../lib/ui.js';
 import { icon } from '../lib/icons.js';
 
 const COLORS = ['#1c1b19', '#6b665c', '#b42318', '#c2410c', '#a16207', '#15803d', '#0f766e', '#1d4ed8', '#6d28d9', '#be185d'];
 const MARKS = ['#fde68a', '#fecaca', '#fed7aa', '#bbf7d0', '#bae6fd', '#e9d5ff', '#fbcfe8', '#e5e7eb'];
+const CELL_COLORS = ['#ffffff', '#fde68a', '#fecaca', '#fed7aa', '#bbf7d0', '#bae6fd', '#e9d5ff', '#fbcfe8', '#e5e7eb', '#cbd5e1'];
 const SIZES = ['12', '14', '16', '18', '20', '24', '30', '36', '48'];
 const FONTS = [
   ['Default', ''],
@@ -97,7 +110,9 @@ export function createToolbar(editor, { pickImages }) {
     group(
       btn('quote', 'Quote — click again to remove', () => chain().toggleBlockquote().run(), () => editor.isActive('blockquote')),
       btn('pilcrow', 'Code block', () => chain().toggleCodeBlock().run(), () => editor.isActive('codeBlock')),
-      btn('minus', 'Divider line', () => chain().setHorizontalRule().run())),
+      btn('minus', 'Divider line', () => chain().setHorizontalRule().run()),
+      btn('pagebreak', 'Page break (Ctrl+Enter)', () => chain().setPageBreak().run()),
+      btn('table', 'Insert table', () => chain().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(), () => editor.isActive('table'))),
     group(
       btn('imageplus', 'Add image', pickImages),
       btn('clear', 'Clear all formatting', () => chain().unsetAllMarks().clearNodes().unsetTextAlign().run())));
@@ -118,7 +133,54 @@ export function createToolbar(editor, { pickImages }) {
       btn('right', 'Align image right', () => setImg({ align: 'right' }), () => editor.getAttributes('image').align === 'right')),
     group(btn('trash', 'Delete image', () => chain().deleteSelection().run())));
 
-  const el = h('div.tb-stack', row, imgRow);
+  /* table options row — shows only while the cursor is inside a table.
+     Every action has a text label so it is obvious what it does. */
+  const T = (ic, label, run, can) => {
+    const el = h('button.tb-chip.tb-chip-ic', { type: 'button', title: label, onmousedown: (e) => e.preventDefault(), onclick: run }, icon(ic, 15), h('span', null, label));
+    items.push({ el, isDisabled: can ? () => !can() : null });
+    return el;
+  };
+  const tblRow = h('div.tb-inner.tb-img', { hidden: true },
+    h('span.tb-label', icon('table', 15), 'Table'),
+    group(
+      T('colbefore', 'Col left', () => chain().addColumnBefore().run(), () => editor.can().addColumnBefore()),
+      T('colafter', 'Col right', () => chain().addColumnAfter().run(), () => editor.can().addColumnAfter()),
+      T('x', 'Del col', () => chain().deleteColumn().run(), () => editor.can().deleteColumn())),
+    group(
+      T('rowbefore', 'Row above', () => chain().addRowBefore().run(), () => editor.can().addRowBefore()),
+      T('rowafter', 'Row below', () => chain().addRowAfter().run(), () => editor.can().addRowAfter()),
+      T('x', 'Del row', () => chain().deleteRow().run(), () => editor.can().deleteRow())),
+    group(
+      T('tableprops', 'Header row', () => chain().toggleHeaderRow().run()),
+      T('col', 'Header col', () => chain().toggleHeaderColumn().run()),
+      T('merge', 'Merge', () => chain().mergeCells().run(), () => editor.can().mergeCells()),
+      T('split', 'Split', () => chain().splitCell().run(), () => editor.can().splitCell())),
+    group(
+      palette('fill', 'Cell color', CELL_COLORS, (c) => chain().setCellAttribute('backgroundColor', c).run(), () => chain().setCellAttribute('backgroundColor', null).run(), () => editor.getAttributes('tableCell').backgroundColor || editor.getAttributes('tableHeader').backgroundColor || '#ffffff'),
+      T('trash', 'Delete table', () => chain().deleteTable().run())));
+
+  /* Section titles shown in the SIDEBAR (CSS prints them with .tb-group::before { content: attr(data-label) }).
+     The order matches the groups inside `row` above — if you add / move a group, update this list. */
+  ['History', 'Style', 'Text', 'Color & link', 'Align', 'Lists', 'Blocks', 'Insert'].forEach((t, i) => {
+    if (row.children[i]) row.children[i].dataset.label = t;
+  });
+
+  /* QUICK STRIP — the few buttons used all the time (always visible above the page, great on phones).
+     They are real toolbar buttons too, so their active / disabled state stays in sync automatically. */
+  const quick = h('div.tb-quick', { role: 'toolbar', 'aria-label': 'Quick format' },
+    btn('undo', 'Undo', () => chain().undo().run(), null, () => !editor.can().undo()),
+    btn('redo', 'Redo', () => chain().redo().run(), null, () => !editor.can().redo()),
+    h('span.tb-sep'),
+    btn('bold', 'Bold', () => chain().toggleBold().run(), () => editor.isActive('bold')),
+    btn('italic', 'Italic', () => chain().toggleItalic().run(), () => editor.isActive('italic')),
+    btn('underline', 'Underline', () => chain().toggleUnderline().run(), () => editor.isActive('underline')),
+    h('span.tb-sep'),
+    btn('list', 'Bullet list', () => chain().toggleBulletList().run(), () => editor.isActive('bulletList')),
+    btn('tasks', 'Checklist', () => chain().toggleTaskList().run(), () => editor.isActive('taskList')),
+    btn('imageplus', 'Add image', pickImages));
+
+  // table / image option panels come FIRST so they appear at the top of the sidebar when something is selected
+  const el = h('div.tb-stack', tblRow, imgRow, row);
 
   const refresh = () => {
     styleSel.value = [1, 2, 3].map(String).find((l) => editor.isActive('heading', { level: +l })) || 'p';
@@ -126,7 +188,11 @@ export function createToolbar(editor, { pickImages }) {
     sizeSel.value = SIZES.includes(size) ? size : '';
     const ff = editor.getAttributes('textStyle').fontFamily || '';
     fontSel.value = FONTS.some(([, v]) => v === ff) ? ff : '';
+    // image / table option panels: when one APPEARS, scroll the sidebar to the top so it is visible
+    const wasImg = !imgRow.hidden, wasTbl = !tblRow.hidden;
     imgRow.hidden = !editor.isActive('image');
+    tblRow.hidden = !editor.isActive('table');
+    if ((!imgRow.hidden && !wasImg) || (!tblRow.hidden && !wasTbl)) el.closest('.side-scroll')?.scrollTo({ top: 0, behavior: 'smooth' });
     for (const i of items) {
       if (i.update) i.update();
       else {
@@ -137,5 +203,5 @@ export function createToolbar(editor, { pickImages }) {
   };
   editor.on('transaction', refresh);
   refresh();
-  return { el, refresh };
+  return { el, quick, refresh };
 }

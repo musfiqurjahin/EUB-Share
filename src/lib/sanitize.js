@@ -1,3 +1,14 @@
+/**
+ * ============================================================================
+ *  sanitize.js — makes note HTML safe (DOMPurify + an allow-list).
+ *  Runs when a note is loaded and before it is shown, so pasted/injected
+ *  scripts can never execute. To allow another tag/style, add it to the lists below.
+ * ============================================================================
+ */
+/**
+ * HOW TO EXTEND — SECURITY: every note is cleaned with this allow-list before display/export. When you add an editor feature that
+ * produces a new tag/attribute/style (tables did), allow it here or it will silently disappear.
+ */
 import DOMPurify from 'dompurify';
 
 /**
@@ -7,7 +18,7 @@ import DOMPurify from 'dompurify';
 
 const ALLOWED_STYLE = new Set([
   'color', 'background-color', 'font-family', 'font-size', 'text-align', 'font-weight', 'font-style',
-  'text-decoration', 'width',
+  'text-decoration', 'width', 'min-width',
 ]);
 
 function cleanStyle(style) {
@@ -22,7 +33,7 @@ function cleanStyle(style) {
       const val = d.slice(i + 1).trim().toLowerCase();
       if (!ALLOWED_STYLE.has(prop)) return false;
       if (/url\(|expression|javascript:|@import|\\/.test(val)) return false;
-      if (prop === 'width') return /^\d{1,3}(\.\d+)?%$|^\d{1,4}px$/.test(val);
+      if (prop === 'width' || prop === 'min-width') return /^\d{1,3}(\.\d+)?%$|^\d{1,4}px$/.test(val);
       return true;
     })
     .join('; ');
@@ -56,8 +67,9 @@ export function sanitizeNoteHtml(html) {
     ALLOWED_TAGS: [
       'p', 'br', 'h1', 'h2', 'h3', 'h4', 'strong', 'b', 'em', 'i', 'u', 's', 'strike', 'mark', 'span', 'a', 'ul', 'ol',
       'li', 'blockquote', 'hr', 'img', 'label', 'input', 'div', 'sub', 'sup', 'code', 'pre',
+      'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'colgroup', 'col',
     ],
-    ALLOWED_ATTR: ['href', 'src', 'alt', 'title', 'style', 'data-type', 'data-align', 'data-checked', 'checked', 'type', 'start', 'colspan', 'rowspan', 'data-color'],
+    ALLOWED_ATTR: ['href', 'src', 'alt', 'title', 'style', 'data-type', 'data-align', 'data-checked', 'checked', 'type', 'start', 'colspan', 'rowspan', 'data-color', 'data-colwidth', 'data-page-break', 'class'],
     ALLOW_DATA_ATTR: false,
   });
 }

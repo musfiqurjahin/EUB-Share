@@ -1,17 +1,32 @@
+/**
+ * HOW TO EXTEND — HOW IT WORKS: every <a href="/…"> click is intercepted (no page reload), the URL is matched against
+ * `routes`, the page module is loaded lazily and called as page(app, params). A page may return a cleanup
+ * function (unsubscribe Firestore listeners etc.) — it is called before the next page renders.
+ * TO ADD A PAGE: 1) create src/pages/foo.js  2) add { re, load, auth } to `routes`  3) link to it (navbar NAV).
+ */
 import { state } from './lib/state.js';
 
 /**
- * A very small History-API router.
- *   /                    login (email + Google)
- *   /dashboard           my notes
- *   /new  /edit/:id      editor
- *   /profile             profile + username settings
- *   /@username           public profile  (the link you share)
- *   /@username/:noteId   public note
+ * ============================================================================
+ *  router.js — a very small History-API router (no library)
+ * ============================================================================
+ *  URL                   page file               who
+ *  /                     pages/login.js          visitors (signed-in users are sent to /dashboard)
+ *  /dashboard            pages/dashboard.js      me   — my notes
+ *  /files                pages/files.js          me   — my files (upload section)
+ *  /new  /edit/:id       pages/editor.js         me   — write a note
+ *  /profile              pages/profile.js        me   — profile, cover, privacy, social links
+ *  /@username            pages/publicProfile.js  anyone — the link you share (tabs: Notes | Files)
+ *  /@username/:noteId    pages/noteView.js       anyone — one note
+ *
+ *  To add a new page:  create pages/xyz.js (export default function(app, params)),
+ *  then add one line to `routes` below. A page may return a cleanup function.
+ *  `auth: true` means "only for signed-in users".
  */
 const routes = [
   { re: /^\/?$/, load: () => import('./pages/login.js') },
   { re: /^\/dashboard\/?$/, load: () => import('./pages/dashboard.js'), auth: true },
+  { re: /^\/files\/?$/, load: () => import('./pages/files.js'), auth: true },
   { re: /^\/new\/?$/, load: () => import('./pages/editor.js'), auth: true },
   { re: /^\/edit\/([A-Za-z0-9]+)\/?$/, load: () => import('./pages/editor.js'), auth: true },
   { re: /^\/profile\/?$/, load: () => import('./pages/profile.js'), auth: true },

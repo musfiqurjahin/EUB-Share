@@ -1,3 +1,15 @@
+/**
+ * ============================================================================
+ *  main.js — app entry point (the first file that runs).
+ *  1. loads styles + theme   2. starts Firebase auth   3. starts the router
+ *  Re-renders the current page whenever the user signs in or out.
+ * ============================================================================
+ */
+/**
+ * HOW TO EXTEND — FLOW: index.html → main.js → initAuth() (auth.js) → router renders the page for the URL.
+ * Whenever the signed-in user changes, the current page is rendered again (see subscribe below).
+ * TO ADD A GLOBAL FEATURE (e.g. a keyboard shortcut): register it here once.
+ */
 import './style.css';
 import './lib/theme.js';
 import { initAuth } from './lib/auth.js';

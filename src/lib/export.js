@@ -1,3 +1,14 @@
+/**
+ * ============================================================================
+ *  export.js — Download menu on a note: PDF (print dialog), Word (.docx), plain text.
+ *  Word export is built with the "docx" library, loaded only when needed.
+ * ============================================================================
+ */
+/**
+ * HOW TO EXTEND — PDF = hidden iframe + print (zero page margin hides the browser header/footer); Word = docx library; Text = plain.
+ * The note TITLE is deliberately not written into any of them (it only names the file).
+ * TO SUPPORT A NEW BLOCK IN WORD: add a branch in blocks() inside exportDocx().
+ */
 import proseCss from '../prose.css?raw';
 import { downloadBlob } from './clipboard.js';
 import { htmlToText } from './text.js';
@@ -11,7 +22,7 @@ const FONTS =
   'https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Noto+Sans+Bengali:wght@400;500;600;700&display=swap';
 
 /** A self-contained page that contains ONLY the note: title + content. */
-function standalone(title, html, { print = false } = {}) {
+export function standalone(title, html, { print = false } = {}) {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -22,22 +33,34 @@ ${proseCss}
 *{box-sizing:border-box}
 html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 body{margin:0;background:#fff;color:#1f2328}
-.doc{max-width:820px;margin:0 auto;padding:${print ? '0' : '48px 24px 64px'}}
+.doc{${print ? 'max-width:none;margin:0;padding:0' : 'max-width:820px;margin:0 auto;padding:48px 24px 64px'}}
 .doc-title{font-family:'Fraunces','Noto Sans Bengali',Georgia,serif;font-size:2em;font-weight:700;line-height:1.2;letter-spacing:-.03em;margin:0 0 .7em;overflow-wrap:anywhere}
-@page{size:A4;margin:18mm 16mm}
+/* PDF: a zero page margin removes the browser's own header/footer (date, small title, link, page URL),
+   so the page looks like a clean document. The real margins come from the repeating spacer rows below. */
+@page{size:A4;margin:0}
+/* A4 = 210 × 297 mm.  Margins: 20 mm left/right (td.pad), 18 mm top/bottom (.sp) on EVERY page.
+   NOTE: the selector is .pg td.pad (not just .pad) so it beats the generic .pg td padding rule. */
+.pg{width:100%;border-collapse:collapse;table-layout:fixed}
+.pg td{padding:0;border:0}
+.pg td.pad{padding:0 20mm}
+.sp{height:18mm}
+.pg .prose{font-size:11.5pt;line-height:1.65;overflow-wrap:anywhere}
 @media print{
+  .prose tr{break-inside:avoid}
   .prose img{max-height:240mm;break-inside:avoid}
   .prose h1,.prose h2,.prose h3{break-after:avoid}
   .prose blockquote,.prose li{break-inside:avoid}
 }
 </style></head>
-<body><article class="doc"><h1 class="doc-title">${esc(title)}</h1><div class="prose">${html}</div></article></body></html>`;
+<body>${print
+    ? `<table class="pg"><thead><tr><td><div class="sp"></div></td></tr></thead><tbody><tr><td class="pad"><article class="doc"><div class="prose">${html}</div></article></td></tr></tbody><tfoot><tr><td><div class="sp"></div></td></tr></tfoot></table>`
+    : `<article class="doc"><div class="prose">${html}</div></article>`}</body></html>`;
 }
 
 /* ------------------------------------------------------------------ HTML / TXT */
 
 export function exportTxt(title, html) {
-  const text = `${title}\n${'='.repeat(Math.min(title.length, 60))}\n\n${htmlToText(html)}\n`;
+  const text = `${htmlToText(html)}\n`; // no title line — it only names the file
   downloadBlob(new Blob([text], { type: 'text/plain;charset=utf-8' }), `${fileSafe(title)}.txt`);
 }
 
@@ -90,7 +113,7 @@ const rgbToHex = (c) => {
 
 export async function exportDocx(title, html) {
   const docx = await import('docx');
-  const { Document, Packer, Paragraph, TextRun, ImageRun, ExternalHyperlink, HeadingLevel, AlignmentType, LevelFormat, BorderStyle, ShadingType } = docx;
+  const { Document, Packer, Paragraph, TextRun, ImageRun, ExternalHyperlink, HeadingLevel, AlignmentType, LevelFormat, BorderStyle, ShadingType, Table, TableRow, TableCell, WidthType, PageBreak } = docx;
   const root = new DOMParser().parseFromString(html, 'text/html').body;
   const MAX_W = 640; // px, printable width of A4 with 2 cm margins
 
@@ -221,12 +244,40 @@ export async function exportDocx(title, html) {
     return out;
   }
 
+  /** HTML table → Word table (header shading, cell colours, merged cells, light grid). */
+  async function table(el) {
+    const line = { style: BorderStyle.SINGLE, size: 4, color: 'D8DEE4' };
+    const rows = [];
+    for (const tr of el.querySelectorAll('tr')) {
+      const cells = [];
+      for (const c of tr.children) {
+        if (!/^T[DH]$/.test(c.tagName)) continue;
+        const head = c.tagName === 'TH';
+        let kids = await blocks(c, { ctx: head ? { bold: true } : {} });
+        if (!kids.length) kids = [new Paragraph({ children: [] })];
+        const fill = rgbToHex(c.style.backgroundColor) || (head ? 'FBE9E1' : undefined);
+        cells.push(new TableCell({
+          children: kids,
+          columnSpan: parseInt(c.getAttribute('colspan') || '1', 10),
+          rowSpan: parseInt(c.getAttribute('rowspan') || '1', 10),
+          shading: fill ? { type: ShadingType.CLEAR, fill, color: 'auto' } : undefined,
+          margins: { top: 70, bottom: 70, left: 120, right: 120 },
+        }));
+      }
+      if (cells.length) rows.push(new TableRow({ children: cells }));
+    }
+    return new Table({
+      rows, width: { size: 100, type: WidthType.PERCENTAGE },
+      borders: { top: line, bottom: line, left: line, right: line, insideHorizontal: line, insideVertical: line },
+    });
+  }
+
   async function blocks(parent, o = {}) {
     const out = [];
     const quote = o.quote ? { border: { left: { style: BorderStyle.SINGLE, size: 18, color: '0F766E', space: 10 } }, indent: { left: 360 } } : {};
     for (const el of parent.children) {
       const t = el.tagName;
-      if (t === 'P') out.push(para(await inline(el), el, quote));
+      if (t === 'P') out.push(para(await inline(el, o.ctx || {}), el, quote));
       else if (/^H[1-4]$/.test(t)) {
         const lvl = { H1: HeadingLevel.HEADING_1, H2: HeadingLevel.HEADING_2, H3: HeadingLevel.HEADING_3, H4: HeadingLevel.HEADING_4 }[t];
         out.push(new Paragraph({ heading: lvl, children: await inline(el), alignment: alignOf(el), spacing: { before: 240, after: 120 } }));
@@ -234,6 +285,8 @@ export async function exportDocx(title, html) {
       else if (t === 'BLOCKQUOTE') out.push(...(await blocks(el, { quote: true })));
       else if (t === 'HR') out.push(new Paragraph({ border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: 'BBBBBB', space: 1 } }, spacing: { after: 160 } }));
       else if (t === 'IMG') { const r = await imageRun(el); if (r) out.push(para([r], el, quote)); }
+      else if (t === 'TABLE') out.push(await table(el), new Paragraph({ spacing: { after: 120 }, children: [] }));
+      else if (t === 'DIV' && el.hasAttribute('data-page-break')) out.push(new Paragraph({ children: [new PageBreak()] })); // real page break in Word
       else if (t === 'DIV') out.push(...(await blocks(el, o)));
     }
     return out;
@@ -250,7 +303,7 @@ export async function exportDocx(title, html) {
     sections: [
       {
         properties: { page: { margin: { top: 1134, bottom: 1134, left: 1134, right: 1134 } } },
-        children: [new Paragraph({ heading: HeadingLevel.TITLE, children: [new TextRun({ text: title })], spacing: { after: 240 } }), ...body],
+        children: body, // the note title is NOT written into the document (it only names the file)
       },
     ],
   });

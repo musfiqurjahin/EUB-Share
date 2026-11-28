@@ -1,4 +1,20 @@
+/**
+ * ============================================================================
+ *  ui.js — tiny UI toolkit shared by every page
+ * ============================================================================
+ *  h()            build DOM elements:  h('div.card', {onclick}, child, 'text')
+ *  toast()        small pop-up message (bottom of the screen)
+ *  confirmDialog  promise-based "Are you sure?" dialog
+ *  promptDialog   promise-based one-field dialog (used for links)
+ *  spinner()      loading indicator
+ *  debounce, timeAgo, formatBytes, shareUrl, setTitle, onOutside   small helpers
+ */
+/**
+ * HOW TO EXTEND — CONVENTION: h('tag.class#id', {attrs, onclick}, ...children). null/false children are skipped. Use fill()/reconcile()
+ * (not replaceChildren/innerHTML) to update lists so rows never flicker and "null" is never printed.
+ */
 import { icon } from './icons.js';
+import { BRAND } from '../config.js';
 
 /** Tiny hyperscript helper: h('div.card', {onclick}, child, 'text') */
 export function h(tag, attrs, ...children) {
@@ -110,7 +126,7 @@ export const shareUrl = (username, noteId) =>
   `${location.origin}/@${username}${noteId ? '/' + noteId : ''}`;
 
 export function setTitle(t) {
-  document.title = t ? `${t} · EUB Notes` : 'EUB Notes';
+  document.title = t ? `${t} · ${BRAND.appName}` : BRAND.appName;
 }
 
 /** Promise-based text prompt dialog (used for links). */
@@ -164,4 +180,66 @@ export function onOutside(el, close) {
     document.addEventListener('keydown', key, true);
   });
   return stop;
+}
+
+/* ========================================================================== */
+/*  Steady lists                                                              */
+/* ========================================================================== */
+
+/**
+ * Keyed list update — the reason the page no longer "shakes" when something is
+ * saved or uploaded. Instead of rebuilding every row on each Firestore update,
+ * it keeps untouched rows exactly as they are, swaps only changed rows (no
+ * animation) and animates only genuinely NEW rows.
+ *
+ *   reconcile(listEl, items, {
+ *     key:    (item) => unique id,
+ *     sig:    (item) => string that changes when the row must be redrawn,
+ *     render: (item) => DOM element,
+ *   })
+ */
+export function reconcile(container, items, { key, sig = () => '', render }) {
+  const first = !container._keyed;
+  const old = container._keyed || new Map();
+  const next = new Map();
+  [...container.children].forEach((c) => { if (!c._key) c.remove(); }); // spinner / empty-state
+  let prev = null;
+  items.forEach((it, i) => {
+    const k = key(it), s = sig(it);
+    let rec = old.get(k);
+    if (!rec || rec.sig !== s) {
+      const el = render(it);
+      el._key = k;
+      if (!rec) {
+        el.classList.add('enter'); // only new rows animate
+        if (first) el.style.animationDelay = Math.min(i, 8) * 45 + 'ms'; // gentle stagger on first load only
+      } else rec.el.replaceWith(el);
+      rec = { el, sig: s };
+    }
+    next.set(k, rec);
+    const ref = prev ? prev.nextSibling : container.firstChild;
+    if (rec.el !== ref) container.insertBefore(rec.el, ref);
+    prev = rec.el;
+  });
+  old.forEach((rec, k) => { if (!next.has(k)) rec.el.remove(); });
+  container._keyed = next;
+}
+
+/** Show a single node (empty state / error) in a list and reset the keyed cache. */
+export function setEmpty(container, node) {
+  container._keyed = null;
+  container.replaceChildren(node);
+}
+
+/**
+ * Replace the children of `el`, silently skipping null / false.
+ * (Plain el.replaceChildren(null) would print the word "null" on the page.)
+ */
+export function fill(el, ...kids) {
+  el.replaceChildren(...kids.flat(Infinity).filter((k) => k != null && k !== false));
+}
+
+/** Small "🕒 3h ago" label used under titles. `ts` = Firestore timestamp. */
+export function timeBadge(ts) {
+  return h('span.time', { title: ts?.toDate ? ts.toDate().toLocaleString() : null }, icon('clock', 12), timeAgo(ts));
 }

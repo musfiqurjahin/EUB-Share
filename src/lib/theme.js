@@ -1,3 +1,13 @@
+/**
+ * ============================================================================
+ *  theme.js — light / dark / system theme.
+ *  Choice is saved in localStorage ("eub-theme") and applied as <html data-theme="…">.
+ *  Colours for each theme are the CSS variables in style.css.
+ * ============================================================================
+ */
+/**
+ * HOW TO EXTEND — TO ADD A THEME: add its tokens as [data-theme='name'] in style.css and include it in cycleTheme()'s order.
+ */
 /** Theme: 'light' | 'dark' | 'system'. Saved in localStorage, applied via <html data-theme>. */
 const KEY = 'eub-theme';
 const mq = window.matchMedia('(prefers-color-scheme: dark)');

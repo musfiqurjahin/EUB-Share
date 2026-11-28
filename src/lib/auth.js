@@ -1,3 +1,13 @@
+/**
+ * ============================================================================
+ *  auth.js — sign in / sign up / sign out (email+password and Google).
+ *  After login it makes sure the user has a profile document (ensureProfile)
+ *  and puts user + profile into state.js. Error codes → friendly texts: MESSAGES below.
+ * ============================================================================
+ */
+/**
+ * HOW TO EXTEND — TO ADD A LOGIN METHOD: add a function here, enable it in the Firebase console, add a button in pages/login.js.
+ */
 import {
   onAuthStateChanged, signInWithPopup, signInWithRedirect, getRedirectResult, signOut,
   signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail,

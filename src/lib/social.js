@@ -1,3 +1,12 @@
+/**
+ * ============================================================================
+ *  social.js — recognises a URL's platform (GitHub, LinkedIn …) → label, icon, colour.
+ *  Add a platform: one line in BRANDS (+ its icon in icons.js and a .b-xxx colour in style.css).
+ * ============================================================================
+ */
+/**
+ * HOW TO EXTEND — Used by the profile editor and the public page to pick the icon + colour for a link.
+ */
 /** Maps a URL to a brand (label + icon + accent colour). Each brand gets its own dedicated icon button. */
 const BRANDS = [
   [/(^|\.)github\.com$/, 'GitHub', 'github', '#24292f'],

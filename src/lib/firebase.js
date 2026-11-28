@@ -1,3 +1,10 @@
+/**
+ * ============================================================================
+ *  firebase.js — Firebase project connection (auth + Firestore).
+ *  The keys below are PUBLIC by design; real protection is firestore.rules.
+ *  To use another Firebase project, replace the firebaseConfig values.
+ * ============================================================================
+ */
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';

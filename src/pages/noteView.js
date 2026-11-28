@@ -1,4 +1,20 @@
-import { h, setTitle, spinner, toast, onOutside, timeAgo, shareUrl } from '../lib/ui.js';
+/**
+ * ============================================================================
+ *  /@username/:noteId — reading a note (public view, also used by the owner)
+ * ============================================================================
+ *  Built for the "write on phone, copy on the lab PC" workflow:
+ *    • Copy all (keeps formatting when pasted into Word/Docs)
+ *    • hover any paragraph → copy / download that block
+ *    • select text → "Copy selection"
+ *    • click an image → full-screen previewer (copy / save)
+ *    • Download menu → PDF, Word, plain text   (lib/export.js)
+ *  The HTML is sanitized again before it is shown (lib/sanitize.js).
+ */
+/**
+ * HOW TO EXTEND — enhance() adds the hover buttons (copy/download blocks, images, tables). Add new "enhancements" there.
+ */
+import { h, setTitle, spinner, toast, onOutside, shareUrl, fill, timeBadge } from '../lib/ui.js';
+import { setPublicScope, clearPublicScope } from '../lib/searchIndex.js';
 import { icon } from '../lib/icons.js';
 import { shell, avatar } from '../components/navbar.js';
 import { state } from '../lib/state.js';
@@ -6,7 +22,7 @@ import { getNote, getProfile, normalizeUsername } from '../lib/db.js';
 import { sanitizeNoteHtml } from '../lib/sanitize.js';
 import { copyText, copyRich, copyImage, downloadImage, downloadBlob } from '../lib/clipboard.js';
 import { openLightbox } from '../lib/lightbox.js';
-import { htmlToText, blockToText } from '../lib/text.js';
+import { htmlToText, blockToText, tableToText } from '../lib/text.js';
 import { exportPdf, exportDocx, exportTxt, fileSafe } from '../lib/export.js';
 import notFound from './notFound.js';
 
@@ -72,9 +88,9 @@ export default async function noteView(app, [rawName, id]) {
   try {
     note = await getNote(id);
   } catch (e) {
-    return notFound(app, [], { title: 'Could not load note', message: e.message });
+    return notFound(app, [], { title: 'Error', message: e.message });
   }
-  if (!note) return notFound(app, [], { title: 'Note not found', message: 'It may have been deleted, or it is private.' });
+  if (!note) return notFound(app, [], { title: 'Note not found', message: 'Deleted, or private.' });
 
   const author = await getProfile(note.uid).catch(() => null);
   const uname = author?.username || normalizeUsername(rawName);
@@ -105,9 +121,9 @@ export default async function noteView(app, [rawName, id]) {
   dlBtn.addEventListener('click', () => {
     if (menu) return closeMenu();
     menu = h('div.menu', { role: 'menu' },
-      item('filedown', 'PDF', 'Print dialog → Save as PDF', run(exportPdf, 'PDF')),
-      item('file', 'Word (.docx)', 'Opens in Word / Docs', run(exportDocx, 'Word file')),
-      item('file', 'Text (.txt)', 'Plain text only', run(exportTxt, 'text file')));
+      item('filedown', 'PDF', '', run(exportPdf, 'PDF')),
+      item('file', 'Word', '.docx', run(exportDocx, 'Word file')),
+      item('file', 'Text', '.txt', run(exportTxt, 'text file')));
     dlWrap.append(menu);
     onOutside(dlWrap, closeMenu);
   });
@@ -117,6 +133,15 @@ export default async function noteView(app, [rawName, id]) {
   const content = h('div.prose', { html: clean });
   enhance(content, title);
 
+  // wide tables scroll sideways inside their own box; each gets a "copy table" button (pastes into Excel/Word)
+  for (const t of [...content.querySelectorAll('table')]) {
+    const wrap = h('div.table-wrap');
+    t.replaceWith(wrap);
+    wrap.append(h('div.table-scroll', t), h('button.tbl-copy', { type: 'button', title: 'Copy table', 'aria-label': 'Copy table', onclick: (e) => { const b = e.currentTarget; copyRich(t.outerHTML, tableToText(t), 'Table copied'); b.classList.add('done'); setTimeout(() => b.classList.remove('done'), 1200); } }, icon('copy', 14)));
+  }
+
+  // visitors search only this person's PUBLIC notes and files
+  if (note.visibility !== 'private') setPublicScope({ uid: note.uid, username: uname });
   // select any text → floating "Copy selection" button
   const selBtn = h('button.sel-pop', { type: 'button', hidden: true, onmousedown: (e) => e.preventDefault(), onclick: async () => {
     const sel = getSelection();
@@ -140,23 +165,24 @@ export default async function noteView(app, [rawName, id]) {
 
   const hasContent = clean.replace(/<[^>]+>/g, '').trim() || clean.includes('<img');
 
-  main.replaceChildren(
+  fill(main,
     h('div.note-page.view',
       h('div.note-bar',
         h('a.btn.btn-ghost.btn-sm', { href: '/@' + uname }, icon('back', 15), '@' + uname),
         h('div.note-bar-actions',
-          h('button.btn.btn-primary.btn-sm', { onclick: () => copyRich(clean, plain(), 'Everything copied') }, icon('copy', 15), 'Copy all'),
+          h('button.btn.btn-primary.btn-sm', { onclick: () => copyRich(clean, plain(), 'Everything copied') }, icon('copy', 15), 'Copy'),
           dlWrap,
           h('button.btn.btn-outline.btn-sm.btn-icon', { title: 'Copy note link', 'aria-label': 'Copy note link', onclick: () => copyText(shareUrl(uname, id), 'Note link copied') }, icon('link', 15)),
           mine ? h('a.btn.btn-outline.btn-sm', { href: '/edit/' + id }, icon('edit', 15), 'Edit') : null)),
       h('article.paper',
         h('h1.paper-title', null, title),
-        h('div.paper-meta', author ? avatar(author, 26) : null, h('span', null, 'by ', h('a', { href: '/@' + uname }, author?.displayName || '@' + uname), ' · ', timeAgo(note.updatedAt)), note.visibility !== 'public' ? h('span.badge', null, note.visibility) : null),
-        hasContent ? content : h('p', { style: 'color:#8a949e' }, 'This note is empty.')))
+        h('div.paper-meta', author ? avatar(author, 26) : null, h('a.meta-author', { href: '/@' + uname }, author?.displayName || '@' + uname), h('span.meta-dot', null, '·'), timeBadge(note.updatedAt), note.visibility !== 'public' ? h('span.badge', null, note.visibility) : null),
+        hasContent ? content : h('div.empty', icon('inbox', 28))))
   );
 
   return () => {
     document.removeEventListener('selectionchange', onSel);
     selBtn.remove();
+    clearPublicScope();
   };
 }

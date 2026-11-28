@@ -1,4 +1,22 @@
-import { h, toast, setTitle, debounce, shareUrl } from '../lib/ui.js';
+/**
+ * ============================================================================
+ *  /profile — everything about YOUR public identity
+ * ============================================================================
+ *  Sections (top → bottom):
+ *    Link        username → your share link  (/@username)
+ *    Privacy     Public / Private account    (private = "not found" for visitors)
+ *    Profile     cover photo (default EUB-CSE banner if none), photo, name, bio
+ *    Social      one dedicated slot per platform + extra websites
+ *    Theme       light / dark / system (applies instantly)
+ *  One "Save" button at the bottom stores all of it (theme is instant).
+ *
+ *  To add a social platform: add one object to SLOTS below (and its icon in
+ *  src/lib/icons.js + brand colour in src/lib/social.js / style.css .b-xxx).
+ */
+/**
+ * HOW TO EXTEND — Add a profile section by adding another h('section.card.form-card', …) in the mount block at the bottom.
+ */
+import { h, toast, setTitle, debounce, shareUrl, fill } from '../lib/ui.js';
 import { icon } from '../lib/icons.js';
 import { shell, avatar } from '../components/navbar.js';
 import { state } from '../lib/state.js';
@@ -12,7 +30,7 @@ import { copyText } from '../lib/clipboard.js';
 import { brandOf } from '../lib/social.js';
 import { getTheme, setTheme } from '../lib/theme.js';
 
-/** Dedicated social slots. `base` turns a plain handle into a full URL. */
+/** Dedicated social slots. `base` turns a plain handle ("jahin") into a full URL. */
 const SLOTS = [
   { id: 'github', label: 'GitHub', icon: 'github', ph: 'github.com/you or just “you”', base: 'https://github.com/' },
   { id: 'linkedin', label: 'LinkedIn', icon: 'linkedin', ph: 'linkedin.com/in/you', base: 'https://www.linkedin.com/in/' },
@@ -55,7 +73,7 @@ export default function profilePage(app) {
   let isPublic = profile.isPublic !== false;
   let usernameOK = !!profile.username;
 
-  /* ---- distribute stored links into slots / websites */
+  /* ---- put stored links back into their slots (GitHub → GitHub slot …); unknown ones become websites */
   const slotVals = Object.fromEntries(SLOTS.map((s) => [s.id, '']));
   const sites = [];
   for (const l of profile.links || []) {
@@ -85,19 +103,19 @@ export default function profilePage(app) {
     },
   });
 
-  /* ---- cover */
+  /* ---- cover: empty = default EUB-CSE banner; picking a photo crops it to 3:1 (see lib/image.js) */
   const coverView = cover(coverURL, { name: profile.username || 'profile', parallax: false });
   const coverFile = h('input', {
     type: 'file', accept: 'image/*', hidden: true,
     onchange: async (e) => {
       const f = e.target.files[0];
       if (!f) return;
-      try { coverURL = await makeCover(f); coverView.set(coverURL); drawCoverBtns(); toast('Cover ready — press Save changes', 'info'); } catch (err) { toast(err.message, 'error'); }
+      try { coverURL = await makeCover(f); coverView.set(coverURL); drawCoverBtns(); toast('Cover ready — Save to apply', 'info'); } catch (err) { toast(err.message, 'error'); }
       e.target.value = '';
     },
   });
   const coverBtns = h('div.btns');
-  const drawCoverBtns = () => coverBtns.replaceChildren(
+  const drawCoverBtns = () => fill(coverBtns,
     h('button.btn.btn-outline.btn-sm', { type: 'button', onclick: () => coverFile.click() }, icon('imageup', 15), coverURL ? 'Change cover' : 'Add cover'),
     coverURL ? h('button.btn.btn-outline.btn-sm', { type: 'button', onclick: () => openLightbox([{ src: coverURL, name: 'cover', caption: 'Cover photo' }]) }, icon('expand', 15), 'Preview') : null,
     coverURL ? h('button.btn.btn-ghost.btn-sm', { type: 'button', onclick: () => ((coverURL = ''), coverView.set(''), drawCoverBtns()) }, 'Remove') : null,
@@ -133,7 +151,7 @@ export default function profilePage(app) {
   }, 350);
   unameInput.addEventListener('input', () => { usernameOK = false; check(); });
 
-  /* ---- visibility (public / private account) */
+  /* ---- privacy: Public / Private account (stored as users/{uid}.isPublic, enforced by firestore.rules) */
   const visBox = h('div.seg-3d.vis-seg', { role: 'radiogroup', 'aria-label': 'Account visibility' });
   const visNote = h('div.vis-note');
   const drawVis = () => {
@@ -143,15 +161,15 @@ export default function profilePage(app) {
         onclick: () => { isPublic = val; drawVis(); },
       }, icon(ic, 20), h('span', h('b', null, title), h('small', null, sub)));
     visBox.replaceChildren(
-      opt(true, 'globe', 'Public', 'Anyone with your link can see your profile and public notes'),
-      opt(false, 'lock', 'Private', 'Your link shows “Not found”. Only you can see your notes')
+      opt(true, 'globe', 'Public', 'Anyone with the link'),
+      opt(false, 'lock', 'Private', 'Only you')
     );
     visNote.className = 'vis-note ' + (isPublic ? 'is-public' : 'is-private');
     visNote.replaceChildren(
       icon(isPublic ? 'eye' : 'eyeoff', 16),
       isPublic
-        ? 'Visitors can open your profile page and any note marked Public.'
-        : 'Visitors will see a “Not found” page for your profile and all of your notes — even if they have a note link.'
+        ? 'Profile, public notes and public files are visible.'
+        : 'Visitors see “not found” — profile, notes and files are hidden.'
     );
   };
 
@@ -174,7 +192,7 @@ export default function profilePage(app) {
   }
   const sitesBox = h('div');
   const drawSites = () => {
-    sitesBox.replaceChildren(
+    fill(sitesBox,
       ...sites.map((url, i) =>
         h('div.social-slot.site',
           h('span.social-badge.b-site', icon('globe', 20)),
@@ -184,8 +202,8 @@ export default function profilePage(app) {
     );
   };
 
-  /* ---- save */
-  const saveBtn = h('button.btn.btn-primary.btn-lg', { onclick: save }, icon('save', 16), 'Save changes');
+  /* ---- save: validates links, claims a new username if changed, then writes the profile */
+  const saveBtn = h('button.btn.btn-primary.btn-lg', { onclick: save }, icon('save', 16), 'Save');
   async function save() {
     const displayName = nameInput.value.trim();
     if (!displayName) return toast('Please enter your name.', 'error');
@@ -228,40 +246,39 @@ export default function profilePage(app) {
   if (!profile.username) check();
 
   main.append(
-    welcome ? h('div.banner', icon('zap', 20), h('div', h('strong', null, 'Welcome! Pick your username.'), h('div.muted', null, 'It becomes your permanent share link. You can change the rest any time.'))) : null,
-    h('div.page-head', h('h1', null, 'Profile')),
+    welcome ? h('div.banner', icon('zap', 18), 'Pick a username to get started') : null,
+    h('div.page-head', h('h1.page-title', icon('user', 24), 'Profile')),
 
-    h('section.card.form-card', h('h2', null, 'Your share link'),
+    h('section.card.form-card', h('h2', icon('link', 17), 'Link'),
       h('label.field', h('span.field-label', null, 'Username'), h('div.username-input', h('span', null, '@'), unameInput), unameHint, preview),
       profile.username ? h('div.btn-row',
         h('button.btn.btn-outline.btn-sm', { type: 'button', onclick: () => copyText(shareUrl(profile.username), 'Share link copied') }, icon('copy', 15), 'Copy link'),
         h('a.btn.btn-outline.btn-sm', { href: '/@' + profile.username }, icon('external', 15), 'View public page')) : null
     ),
 
-    h('section.card.form-card', h('h2', null, 'Account visibility'),
+    h('section.card.form-card', h('h2', icon('shield', 17), 'Privacy'),
       visBox, visNote),
 
-    h('section.card.form-card', h('h2', null, 'About you'),
+    h('section.card.form-card', h('h2', icon('user', 17), 'Profile'),
       h('div.field', h('span.field-label', null, 'Cover photo'),
         h('div.cover-edit', coverView.el), coverBtns,
-        h('span.hint', null, 'Wide photos work best (3:1). It is cropped to the centre and shown at the top of your public page.')),
+      ),
       h('div.field', h('span.field-label', null, 'Profile photo'),
         h('div.avatar-row', avatarSlot, h('div.btns',
           h('button.btn.btn-outline.btn-sm', { type: 'button', onclick: () => fileInput.click() }, icon('camera', 15), 'Change photo'),
           h('button.btn.btn-ghost.btn-sm', { type: 'button', onclick: () => ((photoURL = ''), drawAvatar()) }, 'Remove'),
           fileInput)),
-        h('span.hint', null, 'Photos are cropped to a square and stored inside your profile.')),
+      ),
       h('label.field', h('span.field-label', null, 'Name'), nameInput),
       h('label.field', h('span.field-label', null, 'Bio'), bioInput, bioCount)
     ),
 
-    h('section.card.form-card', h('h2', null, 'Social links'),
-      h('p.muted.small-gap', null, 'Paste a link or just your handle — each one shows up as its own icon on your public page.'),
+    h('section.card.form-card', h('h2', icon('share', 17), 'Social'),
       slotGrid,
-      h('div.field', { style: 'margin-top:14px' }, h('span.field-label', null, 'Other websites'), sitesBox)
+      h('div.field', { style: 'margin-top:10px' }, h('span.field-label', null, 'Websites'), sitesBox)
     ),
 
-    h('section.card.form-card', h('h2', null, 'Appearance'), themeBox),
+    h('section.card.form-card', h('h2', icon('palette', 17), 'Theme'), themeBox),
 
     h('div.save-bar', saveBtn)
   );

@@ -1,4 +1,18 @@
+/**
+ * ============================================================================
+ *  / — login & registration (email + password, or Google)
+ * ============================================================================
+ *  Left  : brand + three icon chips (what the app does, no paragraphs).
+ *  Right : the 3D card with Sign in / Create account tabs.
+ *  Auth calls live in src/lib/auth.js; error texts are mapped there too.
+ */
+/**
+ * HOW TO EXTEND — Layout: .login-page grid → hero (brand, tagline, banner) + form card + footer. Colours/animation: "login" sections in style.css.
+ */
 import { h, toast, setTitle } from '../lib/ui.js';
+import { BRAND } from '../config.js';
+import { defaultBanner } from '../components/banner.js';
+import { siteFooter } from '../components/footer.js';
 import { icon } from '../lib/icons.js';
 import { themeToggle } from '../components/navbar.js';
 import { loginWithGoogle, loginWithEmail, registerWithEmail, resetPassword, authMessage } from '../lib/auth.js';
@@ -75,7 +89,6 @@ export default function login(app) {
         );
       },
     },
-    h('div.card-title', h('h2', null, 'Welcome'), h('p.muted', null, 'Sign in to write, share and copy your notes.')),
     h('div.tabs', tabLogin, tabReg),
     nameField,
     h('label.field', h('span.field-label', 'Email'), withIcon('mail', email)),
@@ -87,21 +100,23 @@ export default function login(app) {
     h('button.btn.btn-outline.btn-block.btn-lg', { type: 'button', onclick: (e) => busy(e.currentTarget, loginWithGoogle) }, googleLogo(), 'Continue with Google')
   );
 
-  const feature = (ic, title, sub) => h('li.feat', h('span.feat-ic', icon(ic, 20)), h('span', h('b', null, title), h('small', null, sub)));
+  // three icon chips instead of sentences: notes · files · share link
+  const chip = (ic, label, cls) => h('li.feat' + cls, { title: label }, h('span.feat-ic', icon(ic, 22)), h('b', null, label));
 
   app.replaceChildren(
     h('main.login-page',
       h('div.login-theme', themeToggle()),
       h('section.login-hero',
-        h('div.login-brand', h('span.logo', 'EUB'), h('h1', 'Notes')),
-        h('p.hero-line', 'Write on your phone. Copy on any computer.'),
-        h('ul.feats',
-          feature('notes', 'Rich notes with photos', 'Formatting, checklists and images in one place'),
-          feature('link', 'One link, always yours', 'Share eub-cse.web.app/@you with anyone'),
-          feature('copy', 'One-click copy & download', 'Grab any image or paragraph instantly')),
-        h('div.hero-cards', { 'aria-hidden': 'true' },
-          h('div.hc.hc1', icon('image', 22)), h('div.hc.hc2', icon('copy', 22)), h('div.hc.hc3', icon('link', 22)))),
-      form)
+        h('div.login-brand', h('span.logo', BRAND.logo), h('h1', 'Notes')),
+        // the EUB-CSE banner as a 3D showcase card
+        h('p.hero-tag', 'Write. ', h('span', null, 'Share.'), ' Download.'),
+        h('div.hero-stage',
+          h('div.hero-banner', defaultBanner()),
+          // floating icon cards around the banner (purely decorative)
+          h('span.fl.fl1', icon('notes', 20)), h('span.fl.fl2', icon('folder', 20)), h('span.fl.fl3', icon('link', 20))),
+        h('ul.feats', chip('notes', 'Notes', ''), chip('folder', 'Files', ''), chip('link', 'Share', ''))),
+      form,
+      h('div.login-foot', siteFooter()))
   );
   setMode('login');
 

@@ -1,8 +1,26 @@
-import { h, toast, onOutside, shareUrl } from '../lib/ui.js';
+/**
+ * ============================================================================
+ *  navbar.js — top bar shared by all pages (+ avatar and theme-toggle widgets)
+ * ============================================================================
+ *  shell(app, {narrow})   → renders header + <main> and returns <main>
+ *  avatar(profile, size)  → round profile picture (falls back to the initial)
+ *  themeToggle()          → the sun/moon/laptop button (light → dark → system)
+ *
+ *  Top bar = logo · icon links (Notes, Files) · search · theme · avatar menu.
+ *  ("New note" lives in the Notes page now.)
+ *  Edit NAV below to add / remove a top-bar link.
+ */
+/**
+ * HOW TO EXTEND — TO ADD A TOP-BAR LINK: add [path, iconName, label] to NAV. TO ADD A MENU ENTRY: add an item(...) in userMenu().
+ */
+import { h, onOutside } from '../lib/ui.js';
+import { BRAND } from '../config.js';
 import { icon } from '../lib/icons.js';
 import { state } from '../lib/state.js';
 import { logout } from '../lib/auth.js';
 import { navigate } from '../router.js';
+import { headerSearch } from './headerSearch.js';
+import { siteFooter } from './footer.js';
 import { getTheme, cycleTheme, resolved, onTheme } from '../lib/theme.js';
 
 const THEME_META = { light: ['sun', 'Light'], dark: ['moon', 'Dark'], system: ['laptop', 'System'] };
@@ -36,6 +54,12 @@ export function avatar(profile, size = 36) {
   return box;
 }
 
+/** Top-bar links: [path, icon name, label]. Labels are hidden on phones (icon only). */
+const NAV = [
+  ['/dashboard', 'notes', 'Notes'],
+  ['/files', 'folder', 'Files'],
+];
+
 function userMenu() {
   const { profile, user } = state;
   const wrap = h('div.menu-wrap');
@@ -47,7 +71,7 @@ function userMenu() {
     const item = (ic, text, fn) => h('button.menu-item', { onclick: () => (close(), fn()) }, icon(ic, 16), text);
     menu = h('div.menu',
       h('div.menu-head', h('strong', profile?.displayName || user.displayName || 'Account'), h('span.muted', profile?.username ? '@' + profile.username : user.email)),
-      item('notes', 'My notes', () => navigate('/dashboard')),
+      item('dashboard', 'Dashboard', () => navigate('/dashboard')),
       item('user', 'Profile', () => navigate('/profile')),
       profile?.username ? item('globe', 'My public page', () => navigate('/@' + profile.username)) : null,
       item('logout', 'Sign out', async () => { await logout(); navigate('/'); }));
@@ -61,13 +85,17 @@ function userMenu() {
 /** Page shell: header + <main>. Returns <main>. */
 export function shell(app, { narrow = false } = {}) {
   const { user } = state;
+  const path = location.pathname;
   const header = h('header.topbar', h('div.topbar-inner',
-    h('a.brand', { href: user ? '/dashboard' : '/' }, h('span.logo', 'EUB'), h('span', 'Notes')),
-    h('nav.topbar-actions',
+    h('a.brand', { href: user ? '/dashboard' : '/', 'aria-label': BRAND.appName }, h('span.logo', BRAND.logo)),
+    user ? h('nav.topnav', NAV.map(([href, ic, label]) =>
+      h('a.nav-ico' + (path === href ? '.active' : ''), { href, title: label, 'aria-label': label }, icon(ic, 19), h('span.lbl', null, label)))) : null,
+    h('div.topbar-actions',
+      headerSearch(),
       themeToggle(),
-      user ? h('a.btn.btn-primary.btn-sm', { href: '/new' }, icon('plus', 16), h('span.hide-xs', 'New note')) : h('a.btn.btn-outline.btn-sm', { href: '/' }, 'Sign in'),
+      user ? null : h('a.btn.btn-outline.btn-sm', { href: '/' }, 'Sign in'),
       user ? userMenu() : null)));
   const main = h('main.page' + (narrow ? '.page-narrow' : ''));
-  app.replaceChildren(header, main);
+  app.replaceChildren(header, main, siteFooter()); // footer sits below every page
   return main;
 }
