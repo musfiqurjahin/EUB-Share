@@ -92,3 +92,13 @@ export const IMAGES = {
   noteMaxDim: 1280, // longest side in px
   noteTargetBytes: 220 * 1024,
 };
+
+/* --------------------------------------------------------------- VERIFY */
+/** Blue verified-student badge (page /verifying, reviewed in the Admin app). */
+export const VERIFY = {
+  /** Batch is written "CSE-<number>", e.g. CSE-31. */
+  prefix: 'CSE-',
+  batchPattern: /^[0-9]{1,3}$/,
+  /** Each ID photo must stay below this many data-URL characters (Firestore doc limit is 1 MiB for both photos). */
+  maxImageChars: 425000,
+};

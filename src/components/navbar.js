@@ -22,6 +22,8 @@ import { navigate } from '../router.js';
 import { headerSearch } from './headerSearch.js';
 import { siteFooter } from './footer.js';
 import { getTheme, cycleTheme, resolved, onTheme } from '../lib/theme.js';
+import { verifiedBadge } from './verifiedBadge.js';
+import { announcementBar } from './announcement.js';
 
 const THEME_META = { light: ['sun', 'Light'], dark: ['moon', 'Dark'], system: ['laptop', 'System'] };
 
@@ -70,9 +72,10 @@ function userMenu() {
     if (menu) return close();
     const item = (ic, text, fn) => h('button.menu-item', { onclick: () => (close(), fn()) }, icon(ic, 16), text);
     menu = h('div.menu',
-      h('div.menu-head', h('strong', profile?.displayName || user.displayName || 'Account'), h('span.muted', profile?.username ? '@' + profile.username : user.email)),
+      h('div.menu-head', h('strong', profile?.displayName || user.displayName || 'Account', verifiedBadge(profile, { size: 15 })), h('span.muted', profile?.username ? '@' + profile.username : user.email)),
       item('dashboard', 'Dashboard', () => navigate('/dashboard')),
       item('user', 'Profile', () => navigate('/profile')),
+      item('shield', profile?.verified ? 'Verified student' : 'Get verified', () => navigate('/verifying')),
       profile?.username ? item('globe', 'My public page', () => navigate('/@' + profile.username)) : null,
       item('logout', 'Sign out', async () => { await logout(); navigate('/'); }));
     wrap.append(menu);
@@ -96,6 +99,8 @@ export function shell(app, { narrow = false } = {}) {
       user ? null : h('a.btn.btn-outline.btn-sm', { href: '/' }, 'Sign in'),
       user ? userMenu() : null)));
   const main = h('main.page' + (narrow ? '.page-narrow' : ''));
-  app.replaceChildren(header, main, siteFooter()); // footer sits below every page
+  const announce = h('div.announce-slot'); // admin announcement (empty when none)
+  app.replaceChildren(header, announce, main, siteFooter()); // footer sits below every page
+  announcementBar(announce);
   return main;
 }

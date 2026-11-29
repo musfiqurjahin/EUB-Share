@@ -2,12 +2,19 @@
 //  EUB Notes — Firestore security rules   (deploy:  firebase deploy --only firestore:rules)
 // =============================================================================
 //  users/{uid}            profile. If isPublic == false only the owner can read it.
+//                         users/{uid}.verified = blue-badge data. ONLY admins can write it.
 //  usernames/{name}       unique-username registry.
 //  notes/{id}             note metadata; notes/{id}/parts/body, body_1 … = the text in pieces
-//                         (no size limit: each piece is small, a note may have many).
 //  files/{id}             file metadata; files/{id}/chunks/0,1,2 … = the bytes.
-//                         Others see a file only if: public + finished + owner's account public.
-//  A private account hides its profile, notes AND files from everyone but the owner.
+//  verifications/{uid}    verified-student request (private: owner + admins)
+//    └ docs/idcard        the ID-card photos (private: owner + admins)
+//  admins/{uid}           existence of this document = "this account is an admin"
+//                         (create it by hand in the Firebase console, or from the Admin app)
+//  adminLogs/{id}         audit trail written by the Admin app (admins only, append-only)
+//  settings/{id}          site settings, e.g. settings/announcement (everyone reads, admins write)
+//
+//  Admins can: manage users, grant/revoke the badge, suspend accounts, take notes/files
+//  private or delete them. Admins CANNOT read the body of a private note.
 // =============================================================================
 rules_version = '2';
 
@@ -20,10 +27,18 @@ service cloud.firestore {
     function isOwner(uid) {
       return signedIn() && request.auth.uid == uid;
     }
+    // an admin = a document exists at admins/<my uid>
+    function isAdmin() {
+      return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+    // suspended accounts (set by an admin) cannot create or change notes/files
+    function notSuspended() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('suspended', false) != true;
+    }
 
     // ---------------------------------------------------------------- users
     // Public profile. Email is NEVER stored here.
-    // isPublic == false  -> only the owner can read the profile (others get "not found").
+    // isPublic == false  -> only the owner (and admins) can read the profile.
     function profilePublic(data) {
       return data.get('isPublic', true) != false;
     }
@@ -32,10 +47,10 @@ service cloud.firestore {
     }
 
     match /users/{uid} {
-      allow read: if isOwner(uid) || profilePublic(resource.data);
+      allow read: if isAdmin() || isOwner(uid) || profilePublic(resource.data);
 
-      // Only the fields below may change. Legacy/extra fields already on the
-      // document no longer block updates (that was the "insufficient permission").
+      // Only the fields below may change. `verified` and `suspended` are NOT in the list,
+      // so a user can never give themselves the badge — only an admin can (see next rule).
       allow create: if isOwner(uid)
         && request.resource.data.keys().hasOnly(
              ['username', 'displayName', 'bio', 'photoURL', 'coverURL', 'links', 'isPublic', 'createdAt', 'updatedAt'])
@@ -56,6 +71,9 @@ service cloud.firestore {
           )
         );
 
+      // admins may change any field (verified, suspended, name, bio, photo, privacy …)
+      allow update: if isAdmin();
+
       allow delete: if false;
     }
 
@@ -75,18 +93,17 @@ service cloud.firestore {
 
       allow create: if signedIn()
         && name.matches('^[a-z0-9_]{3,20}$')
-        && !(name in ['admin', 'api', 'new', 'edit', 'login', 'profile', 'dashboard', 'vite', 'fs', 'id', 'null', 'undefined'])
+        && !(name in ['admin', 'api', 'new', 'edit', 'login', 'profile', 'dashboard', 'files', 'verifying', 'vite', 'fs', 'id', 'null', 'undefined'])
         && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
         && request.resource.data.uid == request.auth.uid;
 
       allow update: if false;
-      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+      allow delete: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
     }
 
     // ---------------------------------------------------------------- notes
     // notes/{id}            -> light metadata (title, excerpt, thumb ...). Used for lists.
-    // notes/{id}/parts/body -> { html } the full note incl. base64 images (up to ~1 MB).
-    // Splitting them keeps dashboards and profile pages fast.
+    // notes/{id}/parts/body -> { html } the full note (in pieces).
     //
     // visibility: 'public'   -> listed on the profile page + readable with the link
     //             'unlisted' -> readable with the link only
@@ -95,7 +112,7 @@ service cloud.firestore {
       function validMeta() {
         let d = request.resource.data;
         return d.keys().hasOnly(
-                 ['uid', 'title', 'excerpt', 'thumb', 'visibility', 'imageCount', 'size', 'createdAt', 'updatedAt'])
+                 ['uid', 'title', 'excerpt', 'thumb', 'visibility', 'imageCount', 'size', 'parts', 'createdAt', 'updatedAt'])
           && d.uid is string
           && d.title is string && d.title.size() <= 200
           && d.excerpt is string && d.excerpt.size() <= 400
@@ -103,19 +120,22 @@ service cloud.firestore {
           && d.visibility in ['public', 'unlisted', 'private'];
       }
 
-      allow get: if (resource.data.visibility in ['public', 'unlisted'] && ownerIsPublic(resource.data.uid)) || isOwner(resource.data.uid);
-      // queries must filter by visibility == 'public' or by uid == <my uid>
-      allow list: if (resource.data.visibility == 'public' && ownerIsPublic(resource.data.uid)) || isOwner(resource.data.uid);
+      allow get: if isAdmin() || (resource.data.visibility in ['public', 'unlisted'] && ownerIsPublic(resource.data.uid)) || isOwner(resource.data.uid);
+      // queries must filter by visibility == 'public' or by uid == <my uid>   (admins may list everything)
+      allow list: if isAdmin() || (resource.data.visibility == 'public' && ownerIsPublic(resource.data.uid)) || isOwner(resource.data.uid);
 
-      allow create: if signedIn() && request.resource.data.uid == request.auth.uid && validMeta();
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid && validMeta() && notSuspended();
       allow update: if isOwner(resource.data.uid)
         && request.resource.data.uid == resource.data.uid
-        && validMeta();
-      allow delete: if isOwner(resource.data.uid);
+        && validMeta()
+        && notSuspended();
+      // admin moderation: may only change the visibility (e.g. take a note down = make it private)
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['visibility'])
+        && request.resource.data.visibility in ['public', 'unlisted', 'private'];
+      allow delete: if isAdmin() || isOwner(resource.data.uid);
 
       // ---- note body, split in pieces: body, body_1, body_2 … -----------------
-      // Each piece is limited (Firestore documents max out at 1 MiB) but a note
-      // may have MANY pieces, so the note itself has no practical size limit.
       match /parts/{part} {
         function parent() {
           return get(/databases/$(database)/documents/notes/$(noteId)).data;
@@ -137,14 +157,11 @@ service cloud.firestore {
           && request.resource.data.html.size() <= 260000
           && (!('n' in request.resource.data) || (request.resource.data.n is int && request.resource.data.n >= 1 && request.resource.data.n <= 480));
 
-        allow delete: if validPart() && isOwner(parent().uid);
+        allow delete: if validPart() && (isAdmin() || isOwner(parent().uid));
       }
     }
 
     // ------------------------------------------------------------------ files
-    // Dedicated file section. One document per file + a sub-collection of
-    // binary pieces ("chunks"). A file is only visible to others when
-    //   visibility == 'public'  AND  ready == true  AND the owner's account is public.
     function fileReadable(f) {
       return (f.visibility == 'public' && f.ready == true && ownerIsPublic(f.uid)) || isOwner(f.uid);
     }
@@ -161,29 +178,102 @@ service cloud.firestore {
           && d.visibility in ['public', 'private'];
       }
 
-      // queries must filter by uid (owner) or by uid + visibility == 'public' + ready == true
-      allow get, list: if fileReadable(resource.data);
+      // queries must filter by uid (owner) or by uid + visibility == 'public' + ready == true  (admins may list everything)
+      allow get, list: if isAdmin() || fileReadable(resource.data);
 
       allow create: if signedIn() && request.resource.data.uid == request.auth.uid
-        && validFile(request.resource.data);
+        && validFile(request.resource.data)
+        && notSuspended();
 
       allow update: if isOwner(resource.data.uid)
         && request.resource.data.uid == resource.data.uid
         && validFile(request.resource.data);
+      // admin moderation: may only change the visibility
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['visibility'])
+        && request.resource.data.visibility in ['public', 'private'];
 
-      allow delete: if isOwner(resource.data.uid);
+      allow delete: if isAdmin() || isOwner(resource.data.uid);
 
       match /chunks/{n} {
         function file() {
           return get(/databases/$(database)/documents/files/$(fileId)).data;
         }
-        allow get: if fileReadable(file());
+        allow get: if isAdmin() || fileReadable(file());
         allow create, update: if isOwner(file().uid)
           && request.resource.data.keys().hasOnly(['data'])
           && request.resource.data.data is bytes
           && request.resource.data.data.size() <= 960000;
-        allow delete: if isOwner(file().uid);
+        allow delete: if isAdmin() || isOwner(file().uid);
       }
+    }
+
+    // ---------------------------------------------------------- verifications
+    // verifications/{uid}  = the small record (name, batch, status …). ONE per user.
+    // verifications/{uid}/docs/idcard = the two ID-card photos.
+    // Only the owner and admins can read. Nobody can read another student's request.
+    match /verifications/{uid} {
+      function validVerif(d) {
+        return d.uid == uid
+          && d.name is string && d.name.size() >= 2 && d.name.size() <= 80
+          && d.batch is string && d.batch.matches('^CSE-[0-9]{1,3}$')
+          && d.email is string && d.email.size() <= 160
+          && (d.username == null || (d.username is string && d.username.size() <= 20))
+          && d.status == 'pending'
+          && d.attempts is int && d.attempts >= 1 && d.attempts <= 100;
+      }
+
+      allow get: if isAdmin() || isOwner(uid);
+      allow list: if isAdmin();
+
+      // the owner submits (status can only be 'pending' — approving is admin-only)
+      allow create: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'batch', 'email', 'username', 'status', 'submittedAt', 'attempts'])
+        && validVerif(request.resource.data);
+
+      // the owner may fix & resubmit while pending, or after a rejection / revocation — never once approved
+      allow update: if isOwner(uid)
+        && resource.data.status in ['pending', 'rejected', 'revoked']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'batch', 'email', 'username', 'status', 'submittedAt', 'attempts'])
+        && validVerif(request.resource.data);
+
+      // admins decide (approve / reject / revoke / edit) and may delete the record
+      allow update, delete: if isAdmin();
+
+      match /docs/{docId} {
+        allow get: if docId == 'idcard' && (isAdmin() || isOwner(uid));
+
+        allow create, update: if docId == 'idcard'
+          && isOwner(uid)
+          && getAfter(/databases/$(database)/documents/verifications/$(uid)).data.status == 'pending'
+          && request.resource.data.keys().hasOnly(['front', 'back', 'updatedAt'])
+          && request.resource.data.front is string && request.resource.data.front.size() <= 430000
+          && request.resource.data.back is string && request.resource.data.back.size() <= 430000;
+
+        // admins can purge the photos later (the record itself stays)
+        allow delete: if isAdmin();
+      }
+    }
+
+    // ----------------------------------------------------------------- admins
+    // Create the first one by hand:  Firebase console → Firestore → admins → document id = your UID.
+    match /admins/{uid} {
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // -------------------------------------------------------------- admin logs
+    match /adminLogs/{id} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && request.resource.data.adminUid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // ---------------------------------------------------------------- settings
+    match /settings/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
     }
   }
 }

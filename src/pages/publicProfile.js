@@ -23,6 +23,7 @@ import { setPublicScope, clearPublicScope } from '../lib/searchIndex.js';
 import { copyText } from '../lib/clipboard.js';
 import { brandOf } from '../lib/social.js';
 import { cover } from '../components/cover.js';
+import { verifiedBadge } from '../components/verifiedBadge.js';
 import { fileRow } from '../components/fileList.js';
 import { openLightbox } from '../lib/lightbox.js';
 import notFound from './notFound.js';
@@ -85,7 +86,7 @@ export default async function publicProfile(app, [rawName]) {
       h('div.profile-head',
         h('div.profile-avatar', avWrap),
         h('div.profile-info',
-          h('h1', null, profile.displayName),
+          h('h1', null, profile.displayName, verifiedBadge(profile, { size: 24 })),
           h('div.profile-handle', '@' + profile.username, profile.isPublic === false ? h('span.badge.priv', icon('lock', 12), 'Private') : null),
           profile.bio ? h('p.profile-bio', null, profile.bio) : null,
           (profile.links || []).length

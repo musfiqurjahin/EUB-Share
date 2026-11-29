@@ -29,6 +29,7 @@ import { navigate, setLeaveGuard } from '../router.js';
 import { copyText } from '../lib/clipboard.js';
 import { brandOf } from '../lib/social.js';
 import { getTheme, setTheme } from '../lib/theme.js';
+import { verifiedBadge } from '../components/verifiedBadge.js';
 
 /** Dedicated social slots. `base` turns a plain handle ("jahin") into a full URL. */
 const SLOTS = [
@@ -255,6 +256,12 @@ export default function profilePage(app) {
         h('button.btn.btn-outline.btn-sm', { type: 'button', onclick: () => copyText(shareUrl(profile.username), 'Share link copied') }, icon('copy', 15), 'Copy link'),
         h('a.btn.btn-outline.btn-sm', { href: '/@' + profile.username }, icon('external', 15), 'View public page')) : null
     ),
+
+    h('section.card.form-card', h('h2', icon('shield', 17), 'Verification'),
+      profile.verified
+        ? h('p', null, 'Verified student ', verifiedBadge(profile, { size: 20 }), ' · ', profile.verified.batch || '')
+        : h('p.muted', null, 'Get the blue tick next to your name by verifying your EUB-CSE student ID.'),
+      h('a.btn.btn-outline.btn-sm', { href: '/verifying' }, icon('shield', 15), profile.verified ? 'View details' : 'Get verified')),
 
     h('section.card.form-card', h('h2', icon('shield', 17), 'Privacy'),
       visBox, visNote),

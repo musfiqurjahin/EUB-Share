@@ -16,6 +16,7 @@ import { state } from './lib/state.js';
  *  /files                pages/files.js          me   — my files (upload section)
  *  /new  /edit/:id       pages/editor.js         me   — write a note
  *  /profile              pages/profile.js        me   — profile, cover, privacy, social links
+ *  /verifying            pages/verifying.js      me   — request the blue verified-student badge
  *  /@username            pages/publicProfile.js  anyone — the link you share (tabs: Notes | Files)
  *  /@username/:noteId    pages/noteView.js       anyone — one note
  *
@@ -30,6 +31,7 @@ const routes = [
   { re: /^\/new\/?$/, load: () => import('./pages/editor.js'), auth: true },
   { re: /^\/edit\/([A-Za-z0-9]+)\/?$/, load: () => import('./pages/editor.js'), auth: true },
   { re: /^\/profile\/?$/, load: () => import('./pages/profile.js'), auth: true },
+  { re: /^\/verifying\/?$/, load: () => import('./pages/verifying.js') }, // verified-student badge request (shows a sign-in prompt when signed out)
   { re: /^\/@([A-Za-z0-9_]+)\/?$/, load: () => import('./pages/publicProfile.js') },
   { re: /^\/@([A-Za-z0-9_]+)\/([A-Za-z0-9]+)\/?$/, load: () => import('./pages/noteView.js') },
 ];

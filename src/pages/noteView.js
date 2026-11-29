@@ -24,6 +24,7 @@ import { copyText, copyRich, copyImage, downloadImage, downloadBlob } from '../l
 import { openLightbox } from '../lib/lightbox.js';
 import { htmlToText, blockToText, tableToText } from '../lib/text.js';
 import { exportPdf, exportDocx, exportTxt, fileSafe } from '../lib/export.js';
+import { verifiedBadge } from '../components/verifiedBadge.js';
 import notFound from './notFound.js';
 
 const COPYABLE = new Set(['P', 'H1', 'H2', 'H3', 'H4', 'UL', 'OL', 'BLOCKQUOTE']);
@@ -176,7 +177,7 @@ export default async function noteView(app, [rawName, id]) {
           mine ? h('a.btn.btn-outline.btn-sm', { href: '/edit/' + id }, icon('edit', 15), 'Edit') : null)),
       h('article.paper',
         h('h1.paper-title', null, title),
-        h('div.paper-meta', author ? avatar(author, 26) : null, h('a.meta-author', { href: '/@' + uname }, author?.displayName || '@' + uname), h('span.meta-dot', null, '·'), timeBadge(note.updatedAt), note.visibility !== 'public' ? h('span.badge', null, note.visibility) : null),
+        h('div.paper-meta', author ? avatar(author, 26) : null, h('a.meta-author', { href: '/@' + uname }, author?.displayName || '@' + uname), verifiedBadge(author, { size: 15 }), h('span.meta-dot', null, '·'), timeBadge(note.updatedAt), note.visibility !== 'public' ? h('span.badge', null, note.visibility) : null),
         hasContent ? content : h('div.empty', icon('inbox', 28))))
   );
 

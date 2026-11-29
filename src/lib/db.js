@@ -202,6 +202,7 @@ export async function saveNote({ id, uid, title, html, visibility, isNew, prevPa
     title: (title.trim() || 'Untitled note').slice(0, NOTES.titleMax),
     excerpt: textOf(html).slice(0, 220),
     visibility,
+    parts: pieces.length, // lets the Admin app delete every piece of a note
     updatedAt: serverTimestamp(),
   };
   const batch = writeBatch(db);
