@@ -112,8 +112,8 @@ export default async function publicProfile(app, [rawName]) {
     if (!notes.length) return setEmpty(notesList, empty('inbox'));
     reconcile(notesList, notes, {
       key: (n) => n.id,
-      sig: (n) => [n.title, n.excerpt, n.updatedAt?.seconds].join('|'),
-      render: (n) => h('article.item', h('a.item-main', { href: `/@${profile.username}/${n.id}` }, h('h3', n.title || 'Untitled note'), n.excerpt ? h('p', n.excerpt) : null, h('div.meta', timeBadge(n.updatedAt)))),
+      sig: (n) => [n.title, n.excerpt, n.createdAt?.seconds].join('|'),
+      render: (n) => h('article.item', h('a.item-main', { href: `/@${profile.username}/${n.id}` }, h('h3', n.title || 'Untitled note'), n.excerpt ? h('p', n.excerpt) : null, h('div.meta', timeBadge(n.createdAt ?? n.updatedAt)))),
     });
   }, (err) => setEmpty(notesList, h('p.muted', err.message)));
 

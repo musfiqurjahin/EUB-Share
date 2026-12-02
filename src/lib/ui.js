@@ -130,9 +130,9 @@ export function setTitle(t) {
 }
 
 /** Promise-based text prompt dialog (used for links). */
-export function promptDialog({ title, label, value = '', placeholder = '', confirmText = 'Apply', extra }) {
+export function promptDialog({ title, label, value = '', placeholder = '', confirmText = 'Apply', extra, type = 'url' }) {
   return new Promise((resolve) => {
-    const input = h('input.input', { type: 'url', value, placeholder, autocomplete: 'off', spellcheck: 'false' });
+    const input = h('input.input', { type, value, placeholder, autocomplete: 'off', spellcheck: 'false' });
     const close = (v) => {
       overlay.remove();
       resolve(v);

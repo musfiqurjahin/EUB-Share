@@ -19,6 +19,8 @@ import DOMPurify from 'dompurify';
 const ALLOWED_STYLE = new Set([
   'color', 'background-color', 'font-family', 'font-size', 'text-align', 'font-weight', 'font-style',
   'text-decoration', 'width', 'min-width',
+  // image borders (editor/imageView.js)
+  'border-width', 'border-style', 'border-color', 'border-radius',
 ]);
 
 function cleanStyle(style) {
@@ -34,6 +36,10 @@ function cleanStyle(style) {
       if (!ALLOWED_STYLE.has(prop)) return false;
       if (/url\(|expression|javascript:|@import|\\/.test(val)) return false;
       if (prop === 'width' || prop === 'min-width') return /^\d{1,3}(\.\d+)?%$|^\d{1,4}px$/.test(val);
+      if (prop === 'border-width') return /^\d{1,2}px$/.test(val);
+      if (prop === 'border-style') return ['solid', 'dashed', 'dotted', 'double'].includes(val);
+      if (prop === 'border-color') return /^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\)|[a-z]{3,20})$/.test(val);
+      if (prop === 'border-radius') return /^\d{1,3}(px|%)$/.test(val);
       return true;
     })
     .join('; ');
@@ -46,6 +52,10 @@ function setup() {
   DOMPurify.addHook('uponSanitizeAttribute', (_node, data) => {
     if (data.attrName === 'style') {
       data.attrValue = cleanStyle(data.attrValue);
+      if (!data.attrValue) data.keepAttr = false;
+    }
+    if (data.attrName === 'data-caption') { // image title: plain text, one line, max 160 characters
+      data.attrValue = String(data.attrValue).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 160);
       if (!data.attrValue) data.keepAttr = false;
     }
   });
@@ -69,7 +79,26 @@ export function sanitizeNoteHtml(html) {
       'li', 'blockquote', 'hr', 'img', 'label', 'input', 'div', 'sub', 'sup', 'code', 'pre',
       'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'colgroup', 'col',
     ],
-    ALLOWED_ATTR: ['href', 'src', 'alt', 'title', 'style', 'data-type', 'data-align', 'data-checked', 'checked', 'type', 'start', 'colspan', 'rowspan', 'data-color', 'data-colwidth', 'data-page-break', 'class'],
+    ALLOWED_ATTR: ['href', 'src', 'alt', 'title', 'style', 'data-type', 'data-align', 'data-textwrap', 'data-caption', 'data-checked', 'checked', 'type', 'start', 'colspan', 'rowspan', 'data-color', 'data-colwidth', 'data-page-break', 'class'],
     ALLOW_DATA_ATTR: false,
   });
+}
+
+/** For copy / PDF / Word / text: an image title becomes a small centred italic line under the image. */
+export function captionsAsParagraphs(html) {
+  if (!html.includes('data-caption')) return html;
+  const box = document.createElement('div');
+  box.innerHTML = html;
+  box.querySelectorAll('img[data-caption]').forEach((img) => {
+    const cap = img.getAttribute('data-caption');
+    if (!cap) return;
+    const p = document.createElement('p');
+    p.style.textAlign = 'center';
+    const em = document.createElement('em');
+    em.textContent = cap;
+    p.append(em);
+    const host = img.parentElement && img.parentElement !== box && img.parentElement.tagName === 'P' ? img.parentElement : img;
+    host.after(p);
+  });
+  return box.innerHTML;
 }

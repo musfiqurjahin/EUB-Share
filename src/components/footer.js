@@ -13,11 +13,12 @@
 import { h } from '../lib/ui.js';
 import { icon } from '../lib/icons.js';
 import { BRAND } from '../config.js';
+import { attachMagnifier } from './magnifier.js';
 
 export function siteFooter() {
   return h('footer.site-footer',
     h('span.sf-copy', `© ${new Date().getFullYear()} ${BRAND.copyright}. All rights reserved.`),
     h('span.sf-dev', icon('code', 13), 'Developed by ',
       // the name is a link: it opens a web search (new tab) for BRAND.developerSearch
-      h('a.sf-link', { href: 'https://www.google.com/search?q=' + encodeURIComponent(BRAND.developerSearch), target: '_blank', rel: 'noopener noreferrer', title: `Search “${BRAND.developerSearch}”` }, BRAND.developer))); // second line, under the copyright
+attachMagnifier(h('a.sf-link', { href: 'https://www.google.com/search?q=' + encodeURIComponent(BRAND.developerSearch), target: '_blank', rel: 'noopener noreferrer', title: `Search “${BRAND.developerSearch}”` }, BRAND.developer)))); // second line, under the copyright
 }

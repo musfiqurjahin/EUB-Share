@@ -1165,3 +1165,90 @@ html, body { max-width: 100%; overflow-x: clip; }
 .announce span { flex: 0 1 auto; text-align: center; }
 .announce button { display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 6px; background: rgba(255, 255, 255, .18); color: #fff; cursor: pointer; }
 .announce button:hover { background: rgba(255, 255, 255, .32); }
+
+/* ---------- public/private dropdown on note tiles ---------- */
+.vis-btn { border: 0; cursor: pointer; font: inherit; font-size: 12.5px; margin-right: 6px; transition: filter .15s, transform .15s; } .vis-btn:hover:not(:disabled) { filter: brightness(.95); transform: translateY(-1px); } .vis-btn:disabled { opacity: .55; cursor: default; }
+.vis-pop { position: fixed; z-index: 220; width: min(290px, calc(100vw - 16px)); background: var(--card); color: var(--ink); border: var(--border); border-radius: 12px; box-shadow: var(--pop); padding: 6px; animation: visIn .14s ease; }
+.vis-pop .menu-item { align-items: flex-start; } .vis-pop .menu-item span { flex: 1; } .vis-pop .menu-item b { display: block; } .vis-pop .menu-item.sel { background: var(--soft); } .vis-pop .menu-item > .ic:last-child { margin-top: 2px; }
+@keyframes visIn { from { opacity: 0; transform: translateY(-4px); } }
+@media (max-width: 560px) { .vis-btn { margin-right: 2px; } }
+
+/* =====================================================================
+   MAGNIFIER on the developer name (components/magnifier.js) — sizes are set from JS (GLASS)
+   ===================================================================== */
+html.mag-on, html.mag-on * { cursor: none !important; } /* the magnifying glass IS the cursor while it is showing */
+.mag-lens { position: fixed; z-index: 9999; pointer-events: none; transform-origin: var(--mc) var(--mc); animation: magIn .34s cubic-bezier(.2, 1.5, .4, 1) both; filter: drop-shadow(0 6px 9px rgba(0, 0, 0, .35)); }
+.mag-lens.out { animation: magOut .17s ease-in forwards; }
+.mag-lens svg { position: absolute; inset: 0; overflow: visible; }
+.mag-glass { position: absolute; border-radius: 50%; overflow: hidden; background: var(--card, #fff); }
+.mag-inner { position: absolute; inset: 0; }
+.mag-clone { position: absolute; left: 0; top: 0; display: block; white-space: nowrap; transform-origin: 0 0; font-weight: 800; will-change: transform;
+  background: linear-gradient(110deg, var(--accent) 0%, var(--accent) 40%, #ffb703 50%, var(--accent) 60%, var(--accent) 100%); background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: sf-shine 1.4s linear infinite; }
+.mag-handle { transform-origin: var(--mc) var(--mc); animation: magBob 1.8s ease-in-out infinite; }
+.mag-glint { animation: magGlint 1.9s ease-in-out infinite; }
+.mag-arc { transform-origin: var(--mc) var(--mc); animation: magSpin 2.4s linear infinite; }
+@keyframes magIn { from { transform: scale(.15) rotate(-30deg); opacity: 0; } 60% { opacity: 1; } }
+@keyframes magOut { to { transform: scale(.2) rotate(20deg); opacity: 0; } }
+@keyframes magBob { 50% { transform: rotate(5deg); } }
+@keyframes magGlint { from { transform: translateX(0) skewX(-18deg); } 60%, to { transform: translateX(130px) skewX(-18deg); } }
+@keyframes magSpin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .mag-lens, .mag-handle, .mag-glint, .mag-arc, .mag-clone { animation: none !important; } }
+
+/* =====================================================================
+   EDITOR IMAGES — drag, resize, border (editor/imageView.js)
+   ===================================================================== */
+.ProseMirror .img-nv { display: flex; justify-content: flex-start; margin: .5em 0; }
+.ProseMirror .img-nv[data-align='center'] { justify-content: center; } .ProseMirror .img-nv[data-align='right'] { justify-content: flex-end; }
+/* WRAP: the image floats and the text flows around it (editor/imageView.js) — never overlaps text */
+.ProseMirror { display: flow-root; }
+.ProseMirror .img-nv.wrap { display: block; float: left; margin: .25em 1.1em .6em 0; }
+.ProseMirror .img-nv.wrap[data-align='right'] { float: right; margin: .25em 0 .6em 1.1em; }
+.img-ghost { position: fixed; z-index: 9990; pointer-events: none; opacity: .82; transform: rotate(-1.2deg) scale(1.02); filter: drop-shadow(0 18px 24px rgba(0, 0, 0, .4)); line-height: 0; }
+/* the 3 placement suggestions shown while dragging an image (editor/imageSlot.js) */
+.img-slot { box-sizing: border-box; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: .6em 0; clear: both; animation: slotIn .16s ease; user-select: none; }
+.img-slot .zone { display: grid; place-content: center; gap: 2px; text-align: center; padding: 8px; border: 2px dashed color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 12px; color: var(--muted); font: 600 12px/1.3 var(--font, system-ui); transition: background .12s, border-color .12s, color .12s; }
+.img-slot .zone b { font-size: 14px; } .img-slot .zone small { font-size: 11.5px; opacity: .85; }
+.img-slot .zone.on { border-style: solid; border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+@keyframes slotIn { from { opacity: 0; transform: scaleY(.85); } }
+@media (max-width: 560px) { .ProseMirror .img-nv.wrap { float: none; width: 100% !important; margin: .5em 0; } }
+.img-frame { position: relative; display: block; max-width: 100%; line-height: 0; }
+.img-frame .img-pic { cursor: pointer; touch-action: pan-y; display: block; width: 100%; max-width: 100%; height: auto; box-sizing: border-box; user-select: none; -webkit-user-drag: none; cursor: inherit; }
+.img-nv.picked .img-pic { cursor: grab; touch-action: none; } .img-nv.moving .img-pic { cursor: grabbing; }
+.img-nv.picked .img-box::after { content: ''; position: absolute; inset: -3px; border: 2px solid var(--accent); border-radius: 6px; pointer-events: none; }
+.img-handle { display: none; position: absolute; z-index: 6; width: 13px; height: 13px; margin: -6.5px 0 0 -6.5px; background: #fff; border: 2px solid var(--accent); border-radius: 4px; box-shadow: 0 1px 4px rgba(0, 0, 0, .35); touch-action: none; }
+.img-nv.picked .img-handle, .img-nv.resizing .img-handle { display: block; }
+.img-handle:hover { background: var(--accent); }
+.h-nw { left: 0; top: 0; cursor: nwse-resize; } .h-n { left: 50%; top: 0; cursor: ns-resize; } .h-ne { left: 100%; top: 0; cursor: nesw-resize; } .h-e { left: 100%; top: 50%; cursor: ew-resize; }
+.h-se { left: 100%; top: 100%; cursor: nwse-resize; } .h-s { left: 50%; top: 100%; cursor: ns-resize; } .h-sw { left: 0; top: 100%; cursor: nesw-resize; } .h-w { left: 0; top: 50%; cursor: ew-resize; }
+@media (pointer: coarse) { .img-handle { width: 20px; height: 20px; margin: -10px 0 0 -10px; } }
+.img-tip { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); padding: 3px 9px; border-radius: 99px; background: var(--ink); color: var(--bg); font: 700 12px/1.4 var(--font, system-ui); opacity: 0; pointer-events: none; transition: opacity .12s; z-index: 7; } .img-tip.show { opacity: .92; }
+.img-nv.resizing { cursor: nwse-resize; user-select: none; } .img-nv.resizing .img-pic { opacity: .92; }
+.img-bar { display: none; position: absolute; left: 50%; top: calc(100% + 12px); transform: translateX(-50%); z-index: 8; align-items: center; gap: 2px; padding: 4px; line-height: 1; background: var(--card); border: var(--border); border-radius: 12px; box-shadow: var(--pop); cursor: default; white-space: nowrap; }
+.img-nv.picked .img-bar { display: inline-flex; }
+.img-bar-btn { display: grid; place-items: center; width: 34px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); cursor: pointer; } .img-bar-btn:hover { background: var(--soft); } .img-bar-btn.on { background: var(--ink); color: var(--bg); }
+.img-sep { width: 1px; height: 20px; margin: 0 4px; background: color-mix(in srgb, var(--ink) 20%, transparent); }
+.img-panel { display: none; position: absolute; left: 50%; top: calc(100% + 66px); transform: translateX(-50%); z-index: 9; width: min(340px, 86vw); padding: 12px 14px; line-height: 1.3; background: var(--card); color: var(--ink); border: var(--border); border-radius: 14px; box-shadow: var(--pop); cursor: default; font: 600 13px var(--font, system-ui); }
+.img-nv.picked .img-panel.open { display: grid; gap: 10px; }
+.ip-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .ip-label { width: 58px; flex: none; color: var(--muted); font-size: 12px; } .ip-val { width: 40px; text-align: right; }
+.ip-range { flex: 1; min-width: 90px; accent-color: var(--accent); }
+.ip-chip { padding: 4px 10px; border: var(--border); border-radius: 99px; background: var(--card); color: var(--ink); font: inherit; font-size: 12px; cursor: pointer; } .ip-chip:hover { background: var(--soft); } .ip-chip.on { background: var(--ink); color: var(--bg); }
+.ip-dot { width: 22px; height: 22px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--ink) 35%, transparent); cursor: pointer; padding: 0; } .ip-dot.on { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ip-color { width: 28px; height: 24px; padding: 0; border: var(--border); border-radius: 6px; background: none; cursor: pointer; }
+@media print { .img-bar, .img-panel, .img-handle { display: none !important; } }
+
+/* wrapped images on the note page (see enhance() in pages/noteView.js) */
+.prose { display: flow-root; }
+.img-block.wrap { float: left; margin: .2em 1.1em .6em 0; } .img-block.wrap[data-align='right'] { float: right; margin: .2em 0 .6em 1.1em; }
+.img-block.wrap .img-wrap { display: block; width: 100%; max-width: 100%; }
+@media (max-width: 560px) { .img-block.wrap { float: none; width: 100% !important; margin: 0 0 .7em; } }
+
+/* image TITLE: under the picture, editable in the editor (editor/imageView.js), a caption on the note page */
+.img-box { position: relative; display: block; line-height: 0; }
+.img-cap { line-height: 1.4; margin-top: .45em; text-align: center; font-size: .9rem; }
+.img-cap-text { display: none; font-style: italic; color: var(--muted); overflow-wrap: anywhere; } .img-cap.has .img-cap-text { display: block; }
+.img-cap-input { display: none; width: 100%; box-sizing: border-box; padding: 7px 10px; border: var(--border); border-radius: 9px; background: var(--card); color: var(--ink); font: inherit; font-size: .9rem; text-align: center; outline: none; } .img-cap-input:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); border-color: var(--accent); }
+.img-nv.picked .img-cap-input { display: block; } .img-nv.picked .img-cap-text { display: none; }
+.img-fig { display: inline-block; max-width: 100%; vertical-align: top; }
+.img-fig .img-wrap { display: block; width: 100%; max-width: 100%; }
+.img-caption { display: block; margin-top: .5em; text-align: center; font-size: .9em; font-style: italic; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; }
+.img-block.wrap .img-fig { display: block; width: 100%; }

@@ -4,14 +4,13 @@
  * ============================================================================
  *  Built for the "write on phone, copy on the lab PC" workflow:
  *    • Copy all (keeps formatting when pasted into Word/Docs)
- *    • hover any paragraph → copy / download that block
  *    • select text → "Copy selection"
  *    • click an image → full-screen previewer (copy / save)
  *    • Download menu → PDF, Word, plain text   (lib/export.js)
  *  The HTML is sanitized again before it is shown (lib/sanitize.js).
  */
 /**
- * HOW TO EXTEND — enhance() adds the hover buttons (copy/download blocks, images, tables). Add new "enhancements" there.
+ * HOW TO EXTEND — enhance() adds the image wrappers (preview / copy / save). Paragraph blocks have NO hover copy/download chips any more. Add new "enhancements" there.
  */
 import { h, setTitle, spinner, toast, onOutside, shareUrl, fill, timeBadge } from '../lib/ui.js';
 import { setPublicScope, clearPublicScope } from '../lib/searchIndex.js';
@@ -19,15 +18,13 @@ import { icon } from '../lib/icons.js';
 import { shell, avatar } from '../components/navbar.js';
 import { state } from '../lib/state.js';
 import { getNote, getProfile, normalizeUsername } from '../lib/db.js';
-import { sanitizeNoteHtml } from '../lib/sanitize.js';
-import { copyText, copyRich, copyImage, downloadImage, downloadBlob } from '../lib/clipboard.js';
+import { sanitizeNoteHtml, captionsAsParagraphs } from '../lib/sanitize.js';
+import { copyText, copyRich, copyImage, downloadImage } from '../lib/clipboard.js';
 import { openLightbox } from '../lib/lightbox.js';
-import { htmlToText, blockToText, tableToText } from '../lib/text.js';
+import { htmlToText, tableToText } from '../lib/text.js';
 import { exportPdf, exportDocx, exportTxt, fileSafe } from '../lib/export.js';
 import { verifiedBadge } from '../components/verifiedBadge.js';
 import notFound from './notFound.js';
-
-const COPYABLE = new Set(['P', 'H1', 'H2', 'H3', 'H4', 'UL', 'OL', 'BLOCKQUOTE']);
 
 function flash(btn, label) {
   const old = btn.innerHTML;
@@ -39,7 +36,7 @@ function flash(btn, label) {
   }, 1400);
 }
 
-/** Add one-click copy to every block and image of the rendered note. */
+/** Wrap every image of the rendered note (click = preview, hover = View / Copy / Save). */
 function enhance(content, title) {
   // images → compact wrapper with View / Copy / Save buttons + click-to-preview
   const gallery = [...content.querySelectorAll('img')].map((im, k) => ({ src: im.getAttribute('src'), name: `${fileSafe(title)}-${k + 1}` }));
@@ -49,35 +46,29 @@ function enhance(content, title) {
     const src = img.getAttribute('src');
     const width = img.style.width;
     const align = img.getAttribute('data-align') || 'left';
+    // border, corners and position chosen in the editor (the sanitizer already limited them to safe values)
+    const st = img.style;
+    const caption = img.getAttribute('data-caption') || '';
+    const wrapText = img.hasAttribute('data-textwrap') && align !== 'center' && parseFloat(width) <= 70;
+    const border = [st.borderWidth ? `border-width:${st.borderWidth}` : '', st.borderWidth && st.borderWidth !== '0px' ? `border-style:${st.borderStyle || 'solid'};border-color:${st.borderColor || 'var(--ink)'}` : '', st.borderRadius ? `border-radius:${st.borderRadius}` : ''];
+    const look = [wrapText || caption ? 'width:100%' : st.width ? `width:${st.width}` : '', ...border].filter(Boolean).join(';');
+    const place = wrapText ? `width:${width}` : null; // wrapped images float: the block carries the width
     img.removeAttribute('style');
-    img.setAttribute('loading', 'lazy');
     const viewBtn = h('button', { type: 'button', 'aria-label': 'Preview image', onclick: () => openLightbox(gallery, idx) }, icon('expand', 14), h('span.lbl', null, 'View'));
     const copyBtn = h('button.primary', { type: 'button', 'aria-label': 'Copy image', onclick: async (e) => { const b = e.currentTarget; if (await copyImage(src)) flash(b, 'Copied'); } }, icon('copy', 14), h('span.lbl', null, 'Copy'));
     const saveBtn = h('button', { type: 'button', 'aria-label': 'Download image', onclick: () => downloadImage(src, gallery[idx].name) }, icon('download', 14), h('span.lbl', null, 'Save'));
     const clone = img.cloneNode();
     clone.addEventListener('click', () => openLightbox(gallery, idx));
-    const wrap = h('span.img-wrap', { style: width ? `width:${width}` : null, class: width ? 'sized' : null }, clone, h('span.img-actions', viewBtn, copyBtn, saveBtn));
+    const wrap = h('span.img-wrap', { style: look || null, class: width ? 'sized' : null }, clone, h('span.img-actions', viewBtn, copyBtn, saveBtn));
     const fit = () => wrap.classList.toggle('narrow', wrap.clientWidth < 230);
     clone.addEventListener('load', fit);
     requestAnimationFrame(fit);
-    const block = h('div.img-block', { dataset: { align } }, wrap);
+    // with a title the picture + title share one box that carries the width
+    const fig = caption ? h('span.img-fig', { style: wrapText ? 'width:100%' : width ? `width:${width}` : null }, wrap, h('span.img-caption', caption)) : null;
+    const block = h('div.img-block' + (wrapText ? '.wrap' : ''), { dataset: { align }, style: place }, fig || wrap);
     const parent = img.parentElement;
     if (parent && parent !== content && parent.tagName === 'P' && parent.textContent.trim() === '' && parent.querySelectorAll('img').length === 1) parent.replaceWith(block);
     else img.replaceWith(block);
-  }
-
-  // text blocks → hover copy chip
-  for (const el of [...content.children]) {
-    if (!COPYABLE.has(el.tagName)) continue;
-    const text = blockToText(el);
-    if (!text) continue;
-    const html = el.outerHTML;
-    el.classList.add('copyable');
-    const done = (b, ic) => { b.classList.add('done'); b.replaceChildren(icon('check', 15)); setTimeout(() => (b.classList.remove('done'), b.replaceChildren(icon(ic, 15))), 1200); };
-    const chip = h('span.copy-chip', { contenteditable: 'false' },
-      h('button', { type: 'button', title: 'Copy this block', 'aria-label': 'Copy this block', onclick: async (e) => { e.stopPropagation(); const b = e.currentTarget; if (await copyRich(html, text, '')) done(b, 'copy'); } }, icon('copy', 15)),
-      h('button', { type: 'button', title: 'Download this block as text', 'aria-label': 'Download this block as text', onclick: (e) => { e.stopPropagation(); downloadBlob(new Blob([text], { type: 'text/plain;charset=utf-8' }), `${fileSafe(title)}-block.txt`); done(e.currentTarget, 'download'); } }, icon('download', 15)));
-    el.append(chip);
   }
 }
 
@@ -101,7 +92,8 @@ export default async function noteView(app, [rawName, id]) {
   const title = note.title || 'Untitled note';
   setTitle(title);
   const mine = state.user?.uid === note.uid;
-  const plain = () => htmlToText(clean);
+  const exportHtml = captionsAsParagraphs(clean); // image titles become a line under the image in copy / PDF / Word / text
+  const plain = () => htmlToText(exportHtml);
 
   /* ---- download menu */
   const dlWrap = h('div.download-wrap');
@@ -112,7 +104,7 @@ export default async function noteView(app, [rawName, id]) {
     closeMenu();
     try {
       toast(`Preparing ${label}…`, 'info', 1400);
-      await fn(title, clean);
+      await fn(title, exportHtml);
     } catch (e) {
       console.error(e);
       toast(`Could not create ${label}: ${e.message}`, 'error', 4500);
@@ -171,13 +163,13 @@ export default async function noteView(app, [rawName, id]) {
       h('div.note-bar',
         h('a.btn.btn-ghost.btn-sm', { href: '/@' + uname }, icon('back', 15), '@' + uname),
         h('div.note-bar-actions',
-          h('button.btn.btn-primary.btn-sm', { onclick: () => copyRich(clean, plain(), 'Everything copied') }, icon('copy', 15), 'Copy'),
+          h('button.btn.btn-primary.btn-sm', { onclick: () => copyRich(exportHtml, plain(), 'Everything copied') }, icon('copy', 15), 'Copy'),
           dlWrap,
           h('button.btn.btn-outline.btn-sm.btn-icon', { title: 'Copy note link', 'aria-label': 'Copy note link', onclick: () => copyText(shareUrl(uname, id), 'Note link copied') }, icon('link', 15)),
           mine ? h('a.btn.btn-outline.btn-sm', { href: '/edit/' + id }, icon('edit', 15), 'Edit') : null)),
       h('article.paper',
         h('h1.paper-title', null, title),
-        h('div.paper-meta', author ? avatar(author, 26) : null, h('a.meta-author', { href: '/@' + uname }, author?.displayName || '@' + uname), verifiedBadge(author, { size: 15 }), h('span.meta-dot', null, '·'), timeBadge(note.updatedAt), note.visibility !== 'public' ? h('span.badge', null, note.visibility) : null),
+        h('div.paper-meta', author ? avatar(author, 26) : null, h('a.meta-author', { href: '/@' + uname }, author?.displayName || '@' + uname), verifiedBadge(author, { size: 15 }), h('span.meta-dot', null, '·'), timeBadge(note.createdAt ?? note.updatedAt), note.visibility !== 'public' ? h('span.badge', null, note.visibility) : null),
         hasContent ? content : h('div.empty', icon('inbox', 28))))
   );
 

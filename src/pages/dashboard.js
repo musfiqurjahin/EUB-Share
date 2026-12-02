@@ -15,6 +15,7 @@ import { shell } from '../components/navbar.js';
 import { state } from '../lib/state.js';
 import { listenMyNotes, deleteNote } from '../lib/db.js';
 import { copyText } from '../lib/clipboard.js';
+import { visibilityMenu } from '../components/visibilityMenu.js';
 
 export default function dashboard(app) {
   setTitle('Notes');
@@ -40,13 +41,13 @@ export default function dashboard(app) {
   // one note row
   const row = (n) => {
     const url = `/@${profile.username}/${n.id}`;
-    const pub = n.visibility === 'public';
-    return h('article.item',
+        return h('article.item',
       h('a.item-main', { href: url },
         h('h3', n.title || 'Untitled note'),
         n.excerpt ? h('p', n.excerpt) : null,
-        h('div.meta', h('span.badge' + (pub ? '.on' : ''), icon(pub ? 'globe' : 'lock', 12)), timeBadge(n.updatedAt))),
+        h('div.meta', timeBadge(n.createdAt ?? n.updatedAt))), // posted time — editing a note never changes it
       h('div.item-actions',
+        visibilityMenu(n),
         h('button.icon-btn', { title: 'Copy note link', 'aria-label': 'Copy note link', onclick: () => copyText(location.origin + url, 'Link copied') }, icon('link', 17)),
         h('a.icon-btn', { href: '/edit/' + n.id, title: 'Edit', 'aria-label': 'Edit' }, icon('edit', 17)),
         h('button.icon-btn.danger', { title: 'Delete', 'aria-label': 'Delete', onclick: async () => {
@@ -59,6 +60,6 @@ export default function dashboard(app) {
     count.textContent = notes.length;
     if (!notes.length) return setEmpty(list, h('div.empty', icon('inbox', 30), h('p', 'No notes yet')));
     // reconcile = only new/changed rows are touched, so saving never makes the list flicker
-    reconcile(list, notes, { key: (n) => n.id, sig: (n) => [n.title, n.excerpt, n.visibility, n.updatedAt?.seconds].join('|'), render: row });
+    reconcile(list, notes, { key: (n) => n.id, sig: (n) => [n.title, n.excerpt, n.visibility, n.createdAt?.seconds].join('|'), render: row });
   }, (e) => setEmpty(list, h('p.muted', 'Could not load notes: ' + e.message)));
 }

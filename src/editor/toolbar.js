@@ -12,11 +12,12 @@
  */
 import { h, promptDialog, onOutside } from '../lib/ui.js';
 import { icon } from '../lib/icons.js';
+import { FONT_SIZES } from './extensions.js';
 
 const COLORS = ['#1c1b19', '#6b665c', '#b42318', '#c2410c', '#a16207', '#15803d', '#0f766e', '#1d4ed8', '#6d28d9', '#be185d'];
 const MARKS = ['#fde68a', '#fecaca', '#fed7aa', '#bbf7d0', '#bae6fd', '#e9d5ff', '#fbcfe8', '#e5e7eb'];
 const CELL_COLORS = ['#ffffff', '#fde68a', '#fecaca', '#fed7aa', '#bbf7d0', '#bae6fd', '#e9d5ff', '#fbcfe8', '#e5e7eb', '#cbd5e1'];
-const SIZES = ['12', '14', '16', '18', '20', '24', '30', '36', '48'];
+const SIZES = FONT_SIZES.map(String); // same steps as the Ctrl+Shift+> / < shortcuts
 const FONTS = [
   ['Default', ''],
   ['Sans', 'DM Sans, Noto Sans Bengali, sans-serif'],
@@ -24,6 +25,7 @@ const FONTS = [
   ['Mono', 'ui-monospace, Menlo, Consolas, monospace'],
   ['Handwriting', 'Segoe Print, Bradley Hand, cursive'],
 ];
+const IMG_BORDER_COLORS = ['#1d1a16', '#ffffff', '#e11d48', '#f59e0b', '#16a34a', '#2563eb', '#7c3aed', '#64748b'];
 const IMG_SIZES = [['25%', 'S'], ['50%', 'M'], ['75%', 'L'], ['100%', 'Full']];
 
 /**
@@ -44,7 +46,7 @@ export function createToolbar(editor, { pickImages }) {
 
   const styleSel = h('select.tb-select', { 'aria-label': 'Text style', title: 'Text style', onchange: (e) => (e.target.value === 'p' ? chain().setParagraph().run() : chain().setHeading({ level: +e.target.value }).run()) },
     h('option', { value: 'p' }, 'Normal'), h('option', { value: '1' }, 'Title'), h('option', { value: '2' }, 'Heading'), h('option', { value: '3' }, 'Subheading'));
-  const sizeSel = h('select.tb-select', { 'aria-label': 'Font size', title: 'Font size', onchange: (e) => (e.target.value ? chain().setFontSize(e.target.value + 'px').run() : chain().unsetFontSize().run()) },
+  const sizeSel = h('select.tb-select', { 'aria-label': 'Font size', title: 'Font size — shortcuts: Ctrl+Shift+> bigger, Ctrl+Shift+< smaller', onchange: (e) => (e.target.value ? chain().setFontSize(e.target.value + 'px').run() : chain().unsetFontSize().run()) },
     h('option', { value: '' }, 'Size'), ...SIZES.map((s) => h('option', { value: s }, s)));
   const fontSel = h('select.tb-select', { 'aria-label': 'Font', title: 'Font', onchange: (e) => (e.target.value ? chain().setFontFamily(e.target.value).run() : chain().unsetFontFamily().run()) },
     ...FONTS.map(([label, v]) => h('option', { value: v }, label)));
@@ -129,8 +131,24 @@ export function createToolbar(editor, { pickImages }) {
     group(...IMG_SIZES.map(([w, label]) => imgBtn(label, `Width ${w}`, () => setImg({ width: w }), () => editor.getAttributes('image').width === w))),
     group(
       btn('left', 'Align image left', () => setImg({ align: 'left' }), () => (editor.getAttributes('image').align || 'left') === 'left'),
-      btn('center', 'Center image', () => setImg({ align: 'center' }), () => editor.getAttributes('image').align === 'center'),
+      btn('center', 'Center image', () => setImg({ align: 'center', wrap: false }), () => editor.getAttributes('image').align === 'center'),
       btn('right', 'Align image right', () => setImg({ align: 'right' }), () => editor.getAttributes('image').align === 'right')),
+    group(imgBtn('Title', 'Add or edit the title shown under the image', async () => {
+      const cur = editor.getAttributes('image').caption || '';
+      const v = await promptDialog({ title: 'Image title', label: 'Title (shown under the image)', value: cur, placeholder: 'e.g. Fig. 1 – Stator of an induction motor', confirmText: 'Save', type: 'text', extra: cur ? 'Remove title' : null });
+      if (v !== null) setImg({ caption: v.slice(0, 160) });
+    }, () => !!editor.getAttributes('image').caption),
+      imgBtn('Wrap text', 'Text flows around the image (left / right images only)', () => { const a = editor.getAttributes('image'); setImg(a.wrap && a.align !== 'center' ? { wrap: false } : { wrap: true, align: a.align === 'right' ? 'right' : 'left', ...(parseFloat(a.width) > 70 ? { width: '40%' } : {}) }); }, () => !!editor.getAttributes('image').wrap && editor.getAttributes('image').align !== 'center')),
+    group(
+      imgBtn('No border', 'Remove the border', () => setImg({ borderWidth: 0 }), () => editor.getAttributes('image').borderWidth === 0),
+      imgBtn('Thin', 'Thin border', () => setImg({ borderWidth: 1 }), () => editor.getAttributes('image').borderWidth === 1),
+      imgBtn('Medium', 'Medium border', () => setImg({ borderWidth: 3 }), () => editor.getAttributes('image').borderWidth === 3),
+      imgBtn('Thick', 'Thick border', () => setImg({ borderWidth: 6 }), () => editor.getAttributes('image').borderWidth === 6),
+      palette('fill', 'Border color', IMG_BORDER_COLORS, (c) => setImg({ borderColor: c, borderWidth: editor.getAttributes('image').borderWidth || 3 }), () => setImg({ borderWidth: 0 }), () => editor.getAttributes('image').borderColor || '#1d1a16')),
+    group(
+      imgBtn('Square', 'Square corners', () => setImg({ radius: 0 }), () => editor.getAttributes('image').radius === 0),
+      imgBtn('Rounded', 'Rounded corners', () => setImg({ radius: 14 }), () => editor.getAttributes('image').radius === 14),
+      imgBtn('Round', 'Very round corners', () => setImg({ radius: 36 }), () => editor.getAttributes('image').radius === 36)),
     group(btn('trash', 'Delete image', () => chain().deleteSelection().run())));
 
   /* table options row — shows only while the cursor is inside a table.
@@ -190,7 +208,8 @@ export function createToolbar(editor, { pickImages }) {
     fontSel.value = FONTS.some(([, v]) => v === ff) ? ff : '';
     // image / table option panels: when one APPEARS, scroll the sidebar to the top so it is visible
     const wasImg = !imgRow.hidden, wasTbl = !tblRow.hidden;
-    imgRow.hidden = !editor.isActive('image');
+    // the image options appear only after the image was CLICKED (class set by editor/imageView.js)
+    imgRow.hidden = !(editor.isActive('image') && editor.view.nodeDOM(editor.state.selection.from)?.classList?.contains('picked'));
     tblRow.hidden = !editor.isActive('table');
     if ((!imgRow.hidden && !wasImg) || (!tblRow.hidden && !wasTbl)) el.closest('.side-scroll')?.scrollTo({ top: 0, behavior: 'smooth' });
     for (const i of items) {

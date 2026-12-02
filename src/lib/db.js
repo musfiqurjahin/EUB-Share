@@ -125,14 +125,16 @@ export function newNoteId() {
   return Array.from(bytes, (b) => (b % 36).toString(36)).join('');
 }
 
-const byUpdated = (a, b) => (b.updatedAt?.toMillis?.() ?? Date.now()) - (a.updatedAt?.toMillis?.() ?? Date.now());
+// newest POSTED first. createdAt never changes when a note is edited; updatedAt is only a fallback for very old notes.
+const postedMs = (n) => (n.createdAt ?? n.updatedAt)?.toMillis?.() ?? Date.now();
+const byPosted = (a, b) => postedMs(b) - postedMs(a);
 const toNote = (d) => ({ id: d.id, ...d.data() });
 
-/** Realtime list of the signed-in user's notes (metadata only, newest first). */
+/** Realtime list of the signed-in user's notes (metadata only, newest posted first). */
 export function listenMyNotes(uid, cb, onError) {
   return onSnapshot(
     query(collection(db, 'notes'), where('uid', '==', uid)),
-    (snap) => cb(snap.docs.map(toNote).sort(byUpdated)),
+    (snap) => cb(snap.docs.map(toNote).sort(byPosted)),
     onError
   );
 }
@@ -141,7 +143,7 @@ export function listenMyNotes(uid, cb, onError) {
 export function listenPublicNotes(uid, cb, onError) {
   return onSnapshot(
     query(collection(db, 'notes'), where('uid', '==', uid), where('visibility', '==', 'public')),
-    (snap) => cb(snap.docs.map(toNote).sort(byUpdated)),
+    (snap) => cb(snap.docs.map(toNote).sort(byPosted)),
     onError
   );
 }
