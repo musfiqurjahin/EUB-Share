@@ -171,9 +171,9 @@ service cloud.firestore {
         return d.keys().hasOnly(['uid', 'name', 'size', 'type', 'visibility', 'chunks', 'ready', 'createdAt', 'updatedAt'])
           && d.uid is string
           && d.name is string && d.name.size() > 0 && d.name.size() <= 255
-          && d.size is int && d.size >= 0                 // NO upper limit on purpose
+          && d.size is int && d.size >= 0 && d.size <= 209715200   // max 200 MB per file (protects your free quota — raise it if you need)
           && d.type is string && d.type.size() <= 150
-          && d.chunks is int && d.chunks >= 0
+          && d.chunks is int && d.chunks >= 0 && d.chunks <= 260
           && d.ready is bool
           && d.visibility in ['public', 'private'];
       }

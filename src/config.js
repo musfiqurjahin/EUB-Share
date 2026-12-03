@@ -102,3 +102,13 @@ export const VERIFY = {
   /** Each ID photo must stay below this many data-URL characters (Firestore doc limit is 1 MiB for both photos). */
   maxImageChars: 425000,
 };
+
+/* ------------------------------------------------------------ SECURITY */
+/**
+ * Firebase App Check with reCAPTCHA v3 — proves requests come from YOUR website, not from a copy of it or a bot.
+ * Paste the reCAPTCHA v3 SITE key here (public key, safe to commit). Empty = App Check is off.
+ * Steps: SECURITY.md → "App Check".
+ */
+export const SECURITY = {
+  recaptchaSiteKey: '6LemUT4uAAAAANS756L1s1iYi0DR7zP_TPz6tWDW',
+};

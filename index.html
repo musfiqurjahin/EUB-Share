@@ -7,13 +7,7 @@
     <meta name="description" content="EUB Notes — write rich notes, share them with your @username link, and copy images or text in one click." />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>EUB Notes</title>
-    <script>
-      try {
-        var t = localStorage.getItem('eub-theme') || 'system';
-        var d = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
-        document.documentElement.dataset.theme = d ? 'dark' : 'light';
-      } catch (e) {}
-    </script>
+    <script src="/theme-init.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
